@@ -1,0 +1,17 @@
+# Important Notes & Key Concepts
+
+## 1. Tool Argument Types from LLMs
+Even if your tool schema defines parameter types as `type: "number"`, LLMs (especially smaller local models) frequently serialize arguments as strings (e.g., `{'a': '42', 'b': '17'}`).
+* **Lesson**: Never assume inputs arrive in their native Python types. Always sanitize and cast (`float()`, `int()`, etc.) inside the tool body, with `try/except` guards.
+
+## 2. Streaming vs. Non-Streaming for Agents
+When an agent loop needs to inspect tool calls, set `'stream': False` in the chat payload. Otherwise, the response arrives as chunked newline-delimited JSON (NDJSON), requiring complex manual streaming parsers just to know if a tool was requested.
+
+## 3. Argument Hallucination & Dispatch Safety
+Small models often invent undeclared parameters (e.g., passing `{'a': 3, 'b': 4, 'c': 5}` to a function expecting only `a` and `b`).
+* **Lesson**: Calling `tool_func(**arguments)` directly will raise `TypeError` and crash the host script. Always wrap tool execution in `try / except Exception as e` and return the error string back to the agent as `role: "tool"` so the model can correct its mistake.
+
+## 4. Tool Pressure & System Instructions
+Without a system prompt, models often feel forced to use tools even for unrelated queries (e.g. calling `multiply(0, 1)` when asked for the capital of France).
+* **Lesson**: Include a system prompt clarifying that tools should only be used when strictly required.
+
