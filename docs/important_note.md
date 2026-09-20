@@ -14,4 +14,9 @@ Small models often invent undeclared parameters (e.g., passing `{'a': 3, 'b': 4,
 ## 4. Tool Pressure & System Instructions
 Without a system prompt, models often feel forced to use tools even for unrelated queries (e.g. calling `multiply(0, 1)` when asked for the capital of France).
 * **Lesson**: Include a system prompt clarifying that tools should only be used when strictly required.
-
+## 5. Structured Outputs with Local LLMs: Top-Level Array Pitfall
+* **Problem**: In Ollama / llama.cpp grammar-constrained decoding, root arrays (`type: "array"`) allow `[` followed immediately by `]` to terminate generation in 2 tokens. Under batch runs or after clean files, small models take this shortcut and return `[]` even when bugs are present.
+* **Solution**:
+  1. Wrap the schema in a root object (`type: "object"`).
+  2. Put a `summary` string and `has_violations: boolean` field *before* the `comments` array. Autoregressive token generation forces the model to evaluate the code first (Schema Chain-of-Thought).
+  3. Use `temperature: 0` for deterministic, reproducible code review.
