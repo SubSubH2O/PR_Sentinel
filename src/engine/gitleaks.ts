@@ -15,7 +15,9 @@ function extractFileFromDiff(diff: string): string {
   return match?.[1]?.trim() || "diff";
 }
 
-export function runGitleaks(diff: string): Promise<ReviewComment[]> {
+import { mapDiffLineToRealLine } from "./diffCleaner.js";
+
+export function runGitleaks(diff: string, filePath?: string): Promise<ReviewComment[]> {
   return new Promise((resolve) => {
     const child = spawn(
       "gitleaks",
@@ -43,16 +45,19 @@ export function runGitleaks(diff: string): Promise<ReviewComment[]> {
           return resolve([]);
         }
 
-        const fallbackFile = extractFileFromDiff(diff);
+        const fallbackFile = filePath || extractFileFromDiff(diff);
         const findings: GitleaksReportItem[] = JSON.parse(raw);
         const comments: ReviewComment[] = findings.map((item) => {
+          const mappedLine = item.StartLine ? mapDiffLineToRealLine(diff, item.StartLine) : undefined;
           const comment: ReviewComment = {
             file: item.File || fallbackFile,
             category: "SECRET_LEAK",
             message: item.Description || `Secret detected: ${item.RuleID}`,
             suggestion: "Revoke this secret immediately and move credentials to a secure environment variable or secrets manager."
           };
-          if (item.StartLine) {
+          if (mappedLine) {
+            comment.line = mappedLine;
+          } else if (item.StartLine) {
             comment.line = item.StartLine;
           }
           return comment;
