@@ -29,8 +29,7 @@ export function splitDiffIntoFiles(multiFileDiff: string): FileDiffChunk[] {
   let currentFile: string | null = null;
   let currentLines: string[] = [];
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+  for (const line of lines) {
     if (line.startsWith("diff --git")) {
       if (currentFile && currentLines.length > 0) {
         chunks.push({
@@ -74,10 +73,10 @@ export function mapDiffLineToRealLine(diff: string, diffLineNumber: number): num
   let currentRealLine = 0;
   let inHunk = false;
 
-  for (let i = 0; i < lines.length && i < diffLineNumber; i++) {
-    const line = lines[i];
+  const targetLines = lines.slice(0, diffLineNumber);
+  for (const line of targetLines) {
     const hunkMatch = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-    if (hunkMatch) {
+    if (hunkMatch && hunkMatch[1]) {
       currentRealLine = parseInt(hunkMatch[1], 10) - 1;
       inHunk = true;
       continue;
