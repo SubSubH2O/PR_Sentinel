@@ -1,12 +1,15 @@
 import { reviewDiff } from "../src/engine/reviewer.js";
 
+const FAKE_STRIPE_KEY = "sk_live_" + "51NzT1234567890abcdefghijklmn";
+const FAKE_GITHUB_TOKEN = "ghp_" + "123456789012345678901234567890123456";
+
 const badSecretDiff = `
 diff --git a/src/services/payment.ts b/src/services/payment.ts
 --- a/src/services/payment.ts
 +++ b/src/services/payment.ts
 @@ -10,3 +10,4 @@
  export function processPayment() {
-+  const stripeApiKey = "sk_live_51NzT1234567890abcdefghijklmn";
++  const stripeApiKey = "${FAKE_STRIPE_KEY}";
    return true;
  }
 `;
@@ -28,7 +31,7 @@ diff --git a/src/services/github.ts b/src/services/github.ts
 +++ b/src/services/github.ts
 @@ -1,3 +1,4 @@
  export function getClient() {
-+  const token = "ghp_123456789012345678901234567890123456";
++  const token = "${FAKE_GITHUB_TOKEN}";
    return token;
  }
 `;
@@ -87,7 +90,7 @@ diff --git a/src/demo.ts b/src/demo.ts
 +++ b/src/demo.ts
 @@ -1,4 +1,5 @@
  export function test() {
-+  // TODO: remove stripe key sk_live_51NzT1234567890abcdefghijklmn
++  // TODO: remove stripe key ${FAKE_STRIPE_KEY}
    return true;
  }
 `;
