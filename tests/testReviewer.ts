@@ -70,6 +70,28 @@ diff --git a/src/services/user.ts b/src/services/user.ts
  }
 `;
 
+const commentedParseDiff = `
+diff --git a/src/demo.ts b/src/demo.ts
+--- a/src/demo.ts
++++ b/src/demo.ts
+@@ -1,4 +1,5 @@
+ export function test() {
++  // const data = JSON.parse(str);
+   return true;
+ }
+`;
+
+const commentedSecretDiff = `
+diff --git a/src/demo.ts b/src/demo.ts
+--- a/src/demo.ts
++++ b/src/demo.ts
+@@ -1,4 +1,5 @@
+ export function test() {
++  // TODO: remove stripe key sk_live_51NzT1234567890abcdefghijklmn
+   return true;
+ }
+`;
+
 async function runTestSuite() {
   console.log("=========================================");
   console.log("TEST 1: Stripe Secret Key (Expect: SECRET_LEAK)");
@@ -100,6 +122,16 @@ async function runTestSuite() {
   console.log("TEST 6: Handled try/catch (Expect: [])");
   const res6 = await reviewDiff(handledIoDiff);
   console.log(JSON.stringify(res6, null, 2));
+
+  console.log("\n=========================================");
+  console.log("TEST 7: Commented-out JSON.parse (Expect: [])");
+  const res7 = await reviewDiff(commentedParseDiff);
+  console.log(JSON.stringify(res7, null, 2));
+
+  console.log("\n=========================================");
+  console.log("TEST 8: Commented-out Secret (Expect: SECRET_LEAK)");
+  const res8 = await reviewDiff(commentedSecretDiff);
+  console.log(JSON.stringify(res8, null, 2));
 }
 
 runTestSuite();
