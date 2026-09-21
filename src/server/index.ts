@@ -1,0 +1,71 @@
+import "dotenv/config";
+import express from "express";
+import { verifySignature } from "./verifySignature.js";
+import { getPullRequestDiff, postReviewComment } from "./github.js";
+import { reviewDiff } from "../engine/reviewer.js";
+
+const app = express();
+
+app.use(
+  express.json({
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
+
+app.post("/webhook", async(req: any, res) => {
+    const signature = req.headers["x-hub-signature-256"] as string;
+    // console.log("Received signature header:", signature);
+    // console.log("Secret present in env:", Boolean(process.env.WEBHOOK_SECRET));
+    // console.log("Raw body length:", req.rawBody?.length);
+    const isAuthentic = verifySignature(signature, req.rawBody, process.env.WEBHOOK_SECRET || "");
+    if (!isAuthentic) {
+        return res.status(401).send("Invalid signature");
+    }
+
+    const event = req.headers["x-github-event"]
+    if (event !== "pull_request") {
+        return res.status(200).send("Ignored no-PR event");
+    }
+
+    const { action, repository, pull_request } = req.body;
+    if (!["opened", "synchronize", "reopened"].includes(action)) {
+        return res.status(200).send(`Ignored action: ${action}`);
+    }
+
+    res.status(200).json({ status: "Processing review" });
+
+    try {
+        const owner = repository.owner.login;
+        const repo = repository.name;
+        const pullNumber = pull_request.number;
+
+        const diff = await getPullRequestDiff(owner, repo, pullNumber);
+        const comments = await reviewDiff(diff);
+        let reviewBody = "## PR Sentinel Review\n\n";
+        if (comments.length === 0) {
+        reviewBody += "**No secrets or unhandled I/O errors detected.**";
+        } else {
+        reviewBody += `**Found ${comments.length} issue(s):**\n\n`;
+        for (const c of comments) {
+            const lineInfo = c.line ? ` (Line ${c.line})` : "";
+            reviewBody += `### [${c.category}] \`${c.file}\`${lineInfo}\n`;
+            reviewBody += `> ${c.message}\n\n`;
+            if (c.suggestion) {
+            reviewBody += `**Suggestion:** ${c.suggestion}\n\n`;
+            }
+        }
+        }
+
+        await postReviewComment(owner, repo, pullNumber, reviewBody);
+    } catch (error) {
+        console.error("Failed to process PR review:", error);
+    }
+});
+
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`PR Sentinel webhook server running on port ${PORT}`);
+});

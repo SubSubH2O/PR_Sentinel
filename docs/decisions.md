@@ -23,3 +23,18 @@
   - Using `--pipe` mode allows 100% in-memory scanning (under 30ms) without writing temporary files to disk.
   - Enables the **Fail-Fast Pattern**: if Gitleaks detects a critical credential leak, PR Sentinel blocks the PR immediately, saving 100% of LLM inference latency and token costs.
 * **Trade-offs**: Requires the `gitleaks` binary on the host environment (installed via Homebrew locally and via `Dockerfile` in production containers).
+
+---
+
+## ADR-003: Webhook Receiver Architecture & HMAC SHA-256 Verification
+* **Date**: 2026-09-21
+* **Decision**: Implement a headless Express.js webhook receiver using raw body byte buffering for timing-safe HMAC SHA-256 signature verification (`crypto.timingSafeEqual`), Octokit for GitHub REST operations, and smee.io for local tunneling.
+* **Alternatives Considered**: 
+  1. Next.js / Serverless API routes (rejected: excessive overhead for a headless background worker).
+  2. ngrok (rejected: requires account signup and temporary authtokens; smee.io is GitHub's official free webhook delivery proxy).
+* **Rationale**:
+  - Express is lightweight and provides the `express.json({ verify })` hook to retain unparsed raw byte buffers before JSON deserialization, preventing whitespace-induced hash mismatches.
+  - Constant-time verification (`crypto.timingSafeEqual`) prevents timing attack vulnerabilities on the secret handshake.
+  - Smee.io provides zero-configuration webhook tunneling during local development.
+* **Trade-offs**: Requires local forwarder client (`smee-client`) during development.
+
