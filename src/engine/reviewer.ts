@@ -28,11 +28,6 @@ export async function reviewDiff(diff: string): Promise<ReviewComment[]> {
     }
   }
 
-  if (allLeaks.length > 0) {
-    // Secret leak found: short-circuit immediately to save 100% of LLM calls
-    return allLeaks;
-  }
-
   // 3. AI REVIEW GATE: Review each code file individually with clean context
   const allComments: ReviewComment[] = [];
 
@@ -76,5 +71,5 @@ export async function reviewDiff(diff: string): Promise<ReviewComment[]> {
     allComments.push(...comments);
   }
 
-  return allComments;
+  return [...allLeaks, ...allComments];
 }
