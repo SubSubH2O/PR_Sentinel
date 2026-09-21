@@ -20,8 +20,20 @@ export function cleanDiffForModel(diff: string): string {
     }
 
     // Strip leading '+' marker for added lines so the model sees valid language syntax
+    const cleanContent = line.startsWith("+") ? line.slice(1) : line;
+    const trimmedContent = cleanContent.trim();
+
+    // Ignore comment lines from AI logic review (comments do not execute at runtime)
+    if (
+      trimmedContent.startsWith("//") ||
+      trimmedContent.startsWith("/*") ||
+      trimmedContent.startsWith("*")
+    ) {
+      continue;
+    }
+
     if (line.startsWith("+")) {
-      codeLines.push(line.slice(1));
+      codeLines.push(cleanContent);
     } else if (line.startsWith("-")) {
       // Omit removed lines from clean review view
       continue;
