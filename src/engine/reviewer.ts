@@ -4,7 +4,7 @@ import type { ReviewComment } from "../types/review.js";
 import { REVIEW_SCHEMA } from "./schema.js";
 import { runGitleaks } from "./gitleaks.js";
 import { cleanDiffForModel, splitDiffIntoFiles, isIgnoredFile } from "./diffCleaner.js";
-import { detectMissingTests, type TestDetectorOptions } from "./testDetector.js";
+import { detectMissingTests, isLogicFile, type TestDetectorOptions } from "./testDetector.js";
 
 export async function reviewDiff(diff: string, options?: TestDetectorOptions): Promise<ReviewComment[]> {
   const trimmedDiff = diff.trim();
@@ -36,6 +36,11 @@ export async function reviewDiff(diff: string, options?: TestDetectorOptions): P
   const allComments: ReviewComment[] = [];
 
   for (const chunk of activeChunks) {
+    // Only review executable logic files for runtime safety (skip tests, types, configs, schemas)
+    if (!isLogicFile(chunk.file)) {
+      continue;
+    }
+
     const cleanedDiff = cleanDiffForModel(chunk.rawDiff);
     // Skip files that have no code changes after cleaning (e.g. only deleted lines or comments)
     if (!cleanedDiff || cleanedDiff.endsWith("Code:")) {

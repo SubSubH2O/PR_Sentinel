@@ -13,8 +13,9 @@ export function isLogicFile(filePath: string): boolean {
   const isCode = /\.(ts|js|tsx|jsx)$/.test(normalized);
   const isIgnored =
     /\.(d\.ts|config\.[jt]s|json|md)$/.test(normalized) ||
-    /(^|\/)(tests?|__tests__|mocks?)\//.test(normalized) ||
-    /\.(test|spec)\.[jt]sx?$/.test(normalized);
+    /(^|\/)(tests?|__tests__|mocks?|types?|interfaces?)\//i.test(normalized) ||
+    /\.(test|spec|types?)\.[jt]sx?$/i.test(normalized) ||
+    /(prompts?|schemas?)\.[jt]sx?$/i.test(normalized);
 
   return isCode && !isIgnored;
 }
@@ -37,13 +38,19 @@ export function getCandidateTestPaths(filePath: string): string[] {
   // Capitalize first letter for "testReviewer.ts" convention
   const pascalName = baseName.charAt(0).toUpperCase() + baseName.slice(1);
 
+  // If baseName already starts with "test" (e.g. "testDetector"), don't duplicate to "testTestDetector"
+  const cleanBase = baseName.replace(/^test/i, "");
+  const baseWithoutTest = cleanBase ? cleanBase.charAt(0).toUpperCase() + cleanBase.slice(1) : baseName;
+
   // Strip leading "src/" or "./src/" for mirrored tests directory structures
   const relativeSubdir = dirName.replace(/^(\.\/)?src\/?/, "");
 
   const candidates = new Set<string>();
 
-  // 1. tests/test<PascalCase>.ts (used in this project)
+  // 1. tests/test<PascalCase>.ts (used in this project, e.g. tests/testReviewer.ts, tests/testDetector.ts)
+  candidates.add(`tests/test${baseWithoutTest}${ext}`);
   candidates.add(`tests/test${pascalName}${ext}`);
+  candidates.add(`tests/${baseName}${ext}`);
 
   // 2. tests/<name>.test.ts
   candidates.add(`tests/${baseName}.test${ext}`);
@@ -51,6 +58,7 @@ export function getCandidateTestPaths(filePath: string): string[] {
   // 3. tests/<subdir>/<name>.test.ts
   if (relativeSubdir) {
     candidates.add(`tests/${relativeSubdir}/${baseName}.test${ext}`);
+    candidates.add(`tests/${relativeSubdir}/test${baseWithoutTest}${ext}`);
     candidates.add(`tests/${relativeSubdir}/test${pascalName}${ext}`);
   }
 
