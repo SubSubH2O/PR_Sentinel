@@ -15,7 +15,8 @@ export function isLogicFile(filePath: string): boolean {
     /\.(d\.ts|config\.[jt]s|json|md)$/.test(normalized) ||
     /(^|\/)(tests?|__tests__|mocks?|types?|interfaces?)\//i.test(normalized) ||
     /\.(test|spec|types?)\.[jt]sx?$/i.test(normalized) ||
-    /(prompts?|schemas?)\.[jt]sx?$/i.test(normalized);
+    /(prompts?|schemas?)\.[jt]sx?$/i.test(normalized) ||
+    /(^|\/)(server|index|main|app)\.[jt]sx?$/i.test(normalized);
 
   return isCode && !isIgnored;
 }
