@@ -4,8 +4,9 @@ import type { ReviewComment } from "../types/review.js";
 import { REVIEW_SCHEMA } from "./schema.js";
 import { runGitleaks } from "./gitleaks.js";
 import { cleanDiffForModel, splitDiffIntoFiles, isIgnoredFile } from "./diffCleaner.js";
+import { detectMissingTests, type TestDetectorOptions } from "./testDetector.js";
 
-export async function reviewDiff(diff: string): Promise<ReviewComment[]> {
+export async function reviewDiff(diff: string, options?: TestDetectorOptions): Promise<ReviewComment[]> {
   const trimmedDiff = diff.trim();
   if (!trimmedDiff) {
     return [];
@@ -28,7 +29,10 @@ export async function reviewDiff(diff: string): Promise<ReviewComment[]> {
     }
   }
 
-  // 3. AI REVIEW GATE: Review each code file individually with clean context
+  // 3. MISSING TEST GATE: Check for missing test files or untested logic changes
+  const missingTestComments = await detectMissingTests(activeChunks, options);
+
+  // 4. AI REVIEW GATE: Review each code file individually with clean context
   const allComments: ReviewComment[] = [];
 
   for (const chunk of activeChunks) {
@@ -71,5 +75,5 @@ export async function reviewDiff(diff: string): Promise<ReviewComment[]> {
     allComments.push(...comments);
   }
 
-  return [...allLeaks, ...allComments];
+  return [...allLeaks, ...missingTestComments, ...allComments];
 }

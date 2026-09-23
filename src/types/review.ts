@@ -2,8 +2,8 @@ export type ReviewCategory = "SECRET_LEAK" | "MISSING_ERROR_HANDLING" | "MISSING
 
 export interface ReviewComment {
     file: string;
-    line?: number;
+    line?: number | undefined;
     category: ReviewCategory;
     message: string;
-    suggestion?: string;
+    suggestion?: string | undefined;
 }

@@ -1,0 +1,172 @@
+import assert from "node:assert";
+import { isLogicFile, getCandidateTestPaths, detectMissingTests } from "../src/engine/testDetector.js";
+
+console.log("=========================================");
+console.log("RUNNING TEST DETECTOR UNIT TESTS");
+console.log("=========================================");
+
+// 1. Tests for isLogicFile()
+console.log("1. Testing isLogicFile()...");
+
+// Should be recognized as logic files
+assert.equal(isLogicFile("src/services/payment.ts"), true, "Should recognize TypeScript service as logic");
+assert.equal(isLogicFile("src/engine/reviewer.ts"), true, "Should recognize TypeScript engine file as logic");
+assert.equal(isLogicFile("src/utils/math.js"), true, "Should recognize JavaScript util as logic");
+assert.equal(isLogicFile("src/components/Button.tsx"), true, "Should recognize TSX component as logic");
+
+// Should be excluded
+assert.equal(isLogicFile("tests/testReviewer.ts"), false, "Should exclude test folder file");
+assert.equal(isLogicFile("src/services/payment.test.ts"), false, "Should exclude colocated .test.ts file");
+assert.equal(isLogicFile("src/services/payment.spec.ts"), false, "Should exclude colocated .spec.ts file");
+assert.equal(isLogicFile("src/types/review.d.ts"), false, "Should exclude TypeScript declaration file");
+assert.equal(isLogicFile("package.json"), false, "Should exclude JSON file");
+assert.equal(isLogicFile("README.md"), false, "Should exclude Markdown documentation");
+assert.equal(isLogicFile("vite.config.ts"), false, "Should exclude build config file");
+assert.equal(isLogicFile("src/__tests__/app.ts"), false, "Should exclude __tests__ folder file");
+assert.equal(isLogicFile("tests/mocks/database.ts"), false, "Should exclude mock file");
+
+console.log("   ✔ isLogicFile() passed all assertions.");
+
+// 2. Tests for getCandidateTestPaths()
+console.log("2. Testing getCandidateTestPaths()...");
+
+const reviewerCandidates = getCandidateTestPaths("src/engine/reviewer.ts");
+assert.ok(
+  reviewerCandidates.includes("tests/testReviewer.ts"),
+  "Should include tests/testReviewer.ts (used in this repo)"
+);
+assert.ok(
+  reviewerCandidates.includes("tests/reviewer.test.ts"),
+  "Should include tests/reviewer.test.ts"
+);
+assert.ok(
+  reviewerCandidates.includes("tests/engine/reviewer.test.ts"),
+  "Should include mirrored path tests/engine/reviewer.test.ts"
+);
+assert.ok(
+  reviewerCandidates.includes("src/engine/reviewer.test.ts"),
+  "Should include colocated test file src/engine/reviewer.test.ts"
+);
+assert.ok(
+  reviewerCandidates.includes("src/engine/reviewer.spec.ts"),
+  "Should include colocated spec file src/engine/reviewer.spec.ts"
+);
+
+const paymentCandidates = getCandidateTestPaths("src/services/payment.ts");
+assert.ok(
+  paymentCandidates.includes("tests/testPayment.ts"),
+  "Should include tests/testPayment.ts"
+);
+assert.ok(
+  paymentCandidates.includes("tests/services/payment.test.ts"),
+  "Should include tests/services/payment.test.ts"
+);
+
+console.log("   ✔ getCandidateTestPaths() passed all assertions.");
+
+// 3. Tests for detectMissingTests()
+console.log("3. Testing detectMissingTests()...");
+
+// Case A: Logic file without test anywhere (repo or PR)
+const noTestChunks = [
+  {
+    file: "src/services/billing.ts",
+    rawDiff: `diff --git a/src/services/billing.ts b/src/services/billing.ts
+--- a/src/services/billing.ts
++++ b/src/services/billing.ts
+@@ -1,3 +1,4 @@
+ export function invoice() {
++  return 100;
+ }`,
+  },
+];
+
+const resNoTest = await detectMissingTests(noTestChunks, {
+  checkFileExists: async () => false,
+});
+assert.equal(resNoTest.length, 1, "Should flag missing test file");
+assert.equal(resNoTest[0]?.category, "MISSING_TEST");
+assert.equal(resNoTest[0]?.file, "src/services/billing.ts");
+assert.equal(resNoTest[0]?.line, 1);
+console.log("   ✔ Case A: Flagged completely missing test file.");
+
+// Case B: Logic file with test included in PR diff
+const testIncludedChunks = [
+  {
+    file: "src/services/billing.ts",
+    rawDiff: `diff --git a/src/services/billing.ts b/src/services/billing.ts
+--- a/src/services/billing.ts
++++ b/src/services/billing.ts
+@@ -1,3 +1,4 @@
+ export function invoice() {
++  return 100;
+ }`,
+  },
+  {
+    file: "tests/testBilling.ts",
+    rawDiff: `diff --git a/tests/testBilling.ts b/tests/testBilling.ts
+--- a/tests/testBilling.ts
++++ b/tests/testBilling.ts
+@@ -1,3 +1,5 @@
++it('invoices', () => {
++});`,
+  },
+];
+
+const resTestIncluded = await detectMissingTests(testIncludedChunks, {
+  checkFileExists: async () => false,
+});
+assert.equal(resTestIncluded.length, 0, "Should NOT flag when test is included in PR");
+console.log("   ✔ Case B: Passed clean when test was updated in PR.");
+
+// Case C: Test exists in repo, untouched in PR, diff has behavioral changes
+const behavioralChunks = [
+  {
+    file: "src/services/billing.ts",
+    rawDiff: `diff --git a/src/services/billing.ts b/src/services/billing.ts
+--- a/src/services/billing.ts
++++ b/src/services/billing.ts
+@@ -1,3 +1,6 @@
+ export function invoice(amount: number) {
++  if (amount > 1000) {
++    return amount * 0.9;
++  }
+   return amount;
+ }`,
+  },
+];
+
+const resBehavioral = await detectMissingTests(behavioralChunks, {
+  checkFileExists: async (p) => p === "tests/testBilling.ts",
+});
+assert.equal(resBehavioral.length, 1, "Should flag behavioral change when test is untouched");
+assert.equal(resBehavioral[0]?.category, "MISSING_TEST");
+assert.ok(resBehavioral[0]?.message.includes("tests/testBilling.ts"));
+console.log("   ✔ Case C: Flagged behavioral change on untouched test file.");
+
+// Case D: Test exists in repo, untouched in PR, diff is pure variable rename
+const renameChunks = [
+  {
+    file: "src/services/billing.ts",
+    rawDiff: `diff --git a/src/services/billing.ts b/src/services/billing.ts
+--- a/src/services/billing.ts
++++ b/src/services/billing.ts
+@@ -1,3 +1,3 @@
+-export function invoice(amt: number) {
+-  return amt;
++export function invoice(amount: number) {
++  return amount;
+ }`,
+  },
+];
+
+const resRename = await detectMissingTests(renameChunks, {
+  checkFileExists: async (p) => p === "tests/testBilling.ts",
+});
+assert.equal(resRename.length, 0, "Should NOT flag pure variable rename");
+console.log("   ✔ Case D: Ignored pure variable rename.");
+
+console.log("=========================================");
+console.log("ALL UNIT TESTS PASSED SUCCESSFULLY");
+console.log("=========================================");
+
