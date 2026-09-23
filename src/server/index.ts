@@ -1,7 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import { verifySignature } from "./verifySignature.js";
-import { getPullRequestDiff, postReviewComment } from "./github.js";
+import { getPullRequestDiff, postReviewComment, checkRepoFileExists } from "./github.js";
 import { reviewDiff } from "../engine/reviewer.js";
 
 const app = express();
@@ -42,10 +42,13 @@ app.post("/webhook", async(req: any, res) => {
         const pullNumber = pull_request.number;
 
         const diff = await getPullRequestDiff(owner, repo, pullNumber);
-        const comments = await reviewDiff(diff);
+        const baseRef = pull_request.base?.ref || "main";
+        const comments = await reviewDiff(diff, {
+          checkFileExists: (filePath: string) => checkRepoFileExists(owner, repo, filePath, baseRef),
+        });
         let reviewBody = "## PR Sentinel Review\n\n";
         if (comments.length === 0) {
-        reviewBody += "**No secrets or unhandled I/O errors detected.**";
+        reviewBody += "**No secrets, unhandled I/O errors, or missing tests detected.**";
         } else {
         reviewBody += `**Found ${comments.length} issue(s):**\n\n`;
         for (const c of comments) {

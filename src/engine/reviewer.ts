@@ -4,8 +4,9 @@ import type { ReviewComment } from "../types/review.js";
 import { REVIEW_SCHEMA } from "./schema.js";
 import { runGitleaks } from "./gitleaks.js";
 import { cleanDiffForModel, splitDiffIntoFiles, isIgnoredFile } from "./diffCleaner.js";
+import { detectMissingTests, isLogicFile, type TestDetectorOptions } from "./testDetector.js";
 
-export async function reviewDiff(diff: string): Promise<ReviewComment[]> {
+export async function reviewDiff(diff: string, options?: TestDetectorOptions): Promise<ReviewComment[]> {
   const trimmedDiff = diff.trim();
   if (!trimmedDiff) {
     return [];
@@ -28,10 +29,18 @@ export async function reviewDiff(diff: string): Promise<ReviewComment[]> {
     }
   }
 
-  // 3. AI REVIEW GATE: Review each code file individually with clean context
+  // 3. MISSING TEST GATE: Check for missing test files or untested logic changes
+  const missingTestComments = await detectMissingTests(activeChunks, options);
+
+  // 4. AI REVIEW GATE: Review each code file individually with clean context
   const allComments: ReviewComment[] = [];
 
   for (const chunk of activeChunks) {
+    // Only review executable logic files for runtime safety (skip tests, types, configs, schemas)
+    if (!isLogicFile(chunk.file)) {
+      continue;
+    }
+
     const cleanedDiff = cleanDiffForModel(chunk.rawDiff);
     // Skip files that have no code changes after cleaning (e.g. only deleted lines or comments)
     if (!cleanedDiff || cleanedDiff.endsWith("Code:")) {
@@ -71,5 +80,5 @@ export async function reviewDiff(diff: string): Promise<ReviewComment[]> {
     allComments.push(...comments);
   }
 
-  return [...allLeaks, ...allComments];
+  return [...allLeaks, ...missingTestComments, ...allComments];
 }

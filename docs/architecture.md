@@ -33,15 +33,15 @@ Developer opens/updates PR on GitHub
 [3] Review Pipeline (reviewDiff)
                 │
                 ├── Step 3A: Gitleaks Secret Gate (25ms in-memory pipe)
-                │      │
-                │      ├── If secrets found:
-                │      │     └── [FAIL-FAST] Return immediately & block PR
-                │      │         (Saves 100% of LLM compute/cost)
-                │      │
-                │      └── If clean:
-                │            ▼
-                └── Step 3B: AI Semantic Review Gate
-                       ├── Ingest diff into declarative SYSTEM_PROMPT
+                │      └── Detect credentials across all file diff chunks
+                │
+                ├── Step 3B: Missing Test Gate (testDetector)
+                │      ├── Filter logic files (`isLogicFile`)
+                │      ├── Check candidate test paths in PR diff and repo branch (`repos.getContent`)
+                │      └── If test untouched, verify behavioral changes with targeted LLM micro-prompt
+                │
+                └── Step 3C: AI Semantic Review Gate
+                       ├── Ingest cleaned diff into declarative SYSTEM_PROMPT
                        ├── Enforce token-level REVIEW_SCHEMA via Ollama
                        └── Parse validated ReviewComment[]
                 ▼
@@ -65,16 +65,23 @@ PR_Sentinel/
 │   ├── types/                # Domain contracts (ReviewComment, Webhook schemas)
 │   │   └── review.ts
 │   ├── engine/               # Review pipeline (Gitleaks, AI prompts, schema, runner)
+│   │   ├── diffCleaner.ts    # Multi-file chunker, hunk line mapper, comment stripper
 │   │   ├── gitleaks.ts       # In-memory Gitleaks pipe execution
-│   │   ├── prompts.ts        # Declarative LLM instructions
-│   │   ├── schema.ts         # JSON Schema for grammar-constrained decoding
 │   │   ├── parser.ts         # Response sanitizer
-│   │   └── reviewer.ts       # Fail-Fast orchestrator
-│   ├── github/               # Octokit client, webhook signature verification
-│   └── server/               # Express webhook endpoint & routing
+│   │   ├── prompts.ts        # Declarative LLM instructions for error handling
+│   │   ├── reviewer.ts       # Pipeline orchestrator
+│   │   ├── schema.ts         # JSON Schema for grammar-constrained decoding
+│   │   ├── testDetector.ts   # Missing test detector & candidate path resolver
+│   │   └── testPrompts.ts    # Micro-prompt & schema for test behavioral check
+│   └── server/               # Express webhook endpoint & Octokit client
+│       ├── github.ts         # Octokit diff fetching, repo file checks, comments
+│       ├── index.ts          # Express webhook server & routing
+│       └── verifySignature.ts# Timing-safe HMAC SHA-256 verification
 ├── tests/
-│   └── testReviewer.ts       # Synthetic diff eval suite (6 cases)
+│   ├── testDetector.ts       # Test detector unit suite (16 static + 4 async cases)
+│   └── testReviewer.ts       # Full review engine evaluation suite (12 fixtures)
 ├── .gitignore
 ├── package.json
 └── tsconfig.json
 ```
+

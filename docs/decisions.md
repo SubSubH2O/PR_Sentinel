@@ -36,5 +36,21 @@
   - Express is lightweight and provides the `express.json({ verify })` hook to retain unparsed raw byte buffers before JSON deserialization, preventing whitespace-induced hash mismatches.
   - Constant-time verification (`crypto.timingSafeEqual`) prevents timing attack vulnerabilities on the secret handshake.
   - Smee.io provides zero-configuration webhook tunneling during local development.
-* **Trade-offs**: Requires local forwarder client (`smee-client`) during development.
+
+---
+
+## ADR-004: Hybrid Static Pre-Filter & Semantic LLM Verification for Missing Test Detection
+* **Date**: 2026-09-23
+* **Decision**: Implement a two-stage hybrid detector for missing test coverage:
+  1. **Stage 1 (Static Pre-Filter & Repository Check)**: Identify logic files in `src/`, generate candidate test paths (`tests/test<Name>.ts`, `tests/<name>.test.ts`, colocated `<name>.test.ts`), and verify presence in PR diff or repository branch (`repos.getContent`).
+  2. **Stage 2 (Targeted LLM Semantic Verification)**: When a matching test file already exists in the repo but was untouched in the PR diff, invoke a micro-prompt on the cleaned diff hunk with `qwen2.5-coder:3b` to distinguish real behavioral changes from cosmetic renames/comments.
+* **Alternatives Considered**:
+  1. *Pure LLM Prompting on full diff* (rejected: token waste, hallucinated false alarms on repository structure and file layout).
+  2. *AST-only Function Tracking* (rejected: requires fetching two full source files from GitHub base and head branches, fails to parse isolated diff hunks, and adds heavy AST traversal complexity).
+  3. *Strict Rule: Every logic modification must touch tests* (rejected: causes frequent false alarms on comment edits, formatting, and variable renames).
+* **Rationale**:
+  - Leverages fast deterministic heuristics (<1ms) for file layout matching and dependency-injected file checking.
+  - Automatically bypasses LLM inference for pure comment/whitespace changes via `cleanDiffForModel`.
+  - Targeted LLM invocation uses ~40 tokens and ~150ms only when an untouched test needs behavioral disambiguation, delivering zero false positives on variable renames.
+* **Trade-offs**: Requires projects to follow standard test naming conventions; non-standard test naming requires fallback to import search.
 

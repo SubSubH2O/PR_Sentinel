@@ -34,3 +34,26 @@ export async function postReviewComment(
     body,
   });
 }
+
+export async function checkRepoFileExists(
+  owner: string,
+  repo: string,
+  filePath: string,
+  ref?: string
+): Promise<boolean> {
+  try {
+    await octokit.rest.repos.getContent({
+      owner,
+      repo,
+      path: filePath,
+      ...(ref ? { ref } : {}),
+    });
+    return true;
+  } catch (error: any) {
+    if (error.status === 404) {
+      return false;
+    }
+    console.error(`Failed to check repo file existence for ${filePath}:`, error.message);
+    return false;
+  }
+}
