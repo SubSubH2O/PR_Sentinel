@@ -222,6 +222,120 @@ async function runTestSuite() {
   console.log("TEST 12: Test Included in PR Diff (Expect: [])");
   const res12 = await reviewDiff(testIncludedDiff, { checkFileExists: async () => false });
   console.log(JSON.stringify(res12, null, 2));
+
+  console.log("\n=========================================");
+  console.log("TEST 13: Context Enrichment with Linked File & Code Gate (Expect: MISSING_ERROR_HANDLING on checkout.ts only)");
+  const contextDiff = `
+diff --git a/src/routes/checkout.ts b/src/routes/checkout.ts
+--- a/src/routes/checkout.ts
++++ b/src/routes/checkout.ts
+@@ -1,3 +1,5 @@
++import { calculateTax } from "../services/tax.js";
++export function checkout(raw: string) {
++  const parsed = JSON.parse(raw);
++  return calculateTax(parsed.amount);
++}
+diff --git a/tests/testCheckout.ts b/tests/testCheckout.ts
+--- a/tests/testCheckout.ts
++++ b/tests/testCheckout.ts
+@@ -1,2 +1,3 @@
++it('checkout', () => {});
+`;
+  const res13 = await reviewDiff(contextDiff, {
+    checkFileExists: async () => true,
+    getRepoFiles: async () => new Set(["src/services/tax.ts"]),
+    getFileContent: async (path: string) => {
+      if (path === "src/services/tax.ts") {
+        return `export function calculateTax(amount: number) {
+  // Deliberately unhandled parse in reference file to test Code Gate
+  const config = JSON.parse('{"rate": 0.1}');
+  return amount * config.rate;
+}`;
+      }
+      return null;
+    },
+  });
+  console.log(JSON.stringify(res13, null, 2));
+  // Code Gate verification: no comment should ever attach to tax.ts
+  const taxComments = res13.filter(c => c.file.includes("tax.ts"));
+  if (taxComments.length > 0) {
+    console.error("FAIL: Code Gate failed! Comments were reported for reference context file.");
+  } else {
+    console.log("✔ Code Gate successfully dropped any reference file comments.");
+  }
+
+  console.log("\n=========================================");
+  console.log("TEST 14: Uncommitted Imported File (Expect: Graceful Fallback & Review without crash)");
+  const uncommittedDiff = `
+diff --git a/src/routes/order.ts b/src/routes/order.ts
+--- a/src/routes/order.ts
++++ b/src/routes/order.ts
+@@ -1,3 +1,5 @@
++import { uncommittedHelper } from "./missingHelper.js";
++export function createOrder(raw: string) {
++  const parsed = JSON.parse(raw);
++  return uncommittedHelper(parsed);
++}
+diff --git a/tests/testOrder.ts b/tests/testOrder.ts
+--- a/tests/testOrder.ts
++++ b/tests/testOrder.ts
+@@ -1,2 +1,3 @@
++it('order', () => {});
+`;
+  const res14 = await reviewDiff(uncommittedDiff, {
+    checkFileExists: async () => true,
+    getRepoFiles: async () => new Set(["src/existing.ts"]), // missingHelper.js is NOT in repo!
+    getFileContent: async () => null,
+  });
+  console.log(JSON.stringify(res14, null, 2));
+  const hasOrderFlag = res14.some(c => c.file === "src/routes/order.ts" && c.category === "MISSING_ERROR_HANDLING");
+  if (hasOrderFlag) {
+    console.log("✔ Correctly reviewed diff and flagged error handling despite uncommitted import.");
+  } else {
+    console.error("FAIL: Failed to flag error handling on uncommitted import diff.");
+  }
+
+  console.log("\n=========================================");
+  console.log("TEST 15: Referenced File Contains Critical Logic/IO Error (Expect: Code Gate drops reference file comments)");
+  const callerDiff = `
+diff --git a/src/services/billing.ts b/src/services/billing.ts
+--- a/src/services/billing.ts
++++ b/src/services/billing.ts
+@@ -1,3 +1,5 @@
++import { dangerousHelper } from "./dangerousHelper.js";
++export function charge(card: string) {
++  return dangerousHelper(card);
++}
+diff --git a/tests/testBilling.ts b/tests/testBilling.ts
+--- a/tests/testBilling.ts
++++ b/tests/testBilling.ts
+@@ -1,2 +1,3 @@
++it('charge', () => {});
+`;
+  const res15 = await reviewDiff(callerDiff, {
+    checkFileExists: async () => true,
+    getRepoFiles: async () => new Set(["src/services/dangerousHelper.ts"]),
+    getFileContent: async (path: string) => {
+      if (path === "src/services/dangerousHelper.ts") {
+        return `// This reference file contains multiple unhandled errors:
+export function dangerousHelper(raw: string) {
+  const parsed = JSON.parse(raw);
+  const res = fetch("https://api.stripe.com/charge");
+  return res;
+}`;
+      }
+      return null;
+    },
+  });
+  console.log(JSON.stringify(res15, null, 2));
+  const leakedToDangerous = res15.filter(c => c.file.includes("dangerousHelper"));
+  if (leakedToDangerous.length > 0) {
+    console.error("FAIL: Comments leaked to unpushed/reference file dangerousHelper.ts!");
+  } else {
+    console.log("✔ Code Gate strictly prevented any comments on referenced file dangerousHelper.ts.");
+  }
 }
 
 runTestSuite();
+
+

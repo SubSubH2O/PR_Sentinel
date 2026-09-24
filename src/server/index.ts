@@ -1,7 +1,13 @@
 import "dotenv/config";
 import express from "express";
 import { verifySignature } from "./verifySignature.js";
-import { getPullRequestDiff, postReviewComment, checkRepoFileExists } from "./github.js";
+import {
+  getPullRequestDiff,
+  postReviewComment,
+  checkRepoFileExists,
+  getRepoFiles,
+  getFileContent,
+} from "./github.js";
 import { reviewDiff } from "../engine/reviewer.js";
 
 const app = express();
@@ -43,9 +49,21 @@ app.post("/webhook", async(req: any, res) => {
 
         const diff = await getPullRequestDiff(owner, repo, pullNumber);
         const baseRef = pull_request.base?.ref || "main";
+        const headSha = pull_request.head?.sha || "main";
+        let cachedRepoFiles: Set<string> | null = null;
+
         const comments = await reviewDiff(diff, {
           checkFileExists: (filePath: string) => checkRepoFileExists(owner, repo, filePath, baseRef),
+          getRepoFiles: async () => {
+            if (!cachedRepoFiles) {
+              cachedRepoFiles = await getRepoFiles(owner, repo, headSha);
+            }
+            return cachedRepoFiles;
+          },
+          getFileContent: (filePath: string) => getFileContent(owner, repo, filePath, headSha, 150),
+          maxContextFiles: 5,
         });
+
         let reviewBody = "## PR Sentinel Review\n\n";
         if (comments.length === 0) {
         reviewBody += "**No secrets, unhandled I/O errors, or missing tests detected.**";
