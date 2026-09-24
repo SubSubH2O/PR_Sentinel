@@ -96,39 +96,45 @@ export async function reviewDiff(diff: string, options?: ReviewOptions): Promise
       }
     }
 
-    const response = await fetch("http://localhost:11434/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "qwen2.5-coder:3b",
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: userPrompt }
-        ],
-        format: REVIEW_SCHEMA,
-        options: {
-          temperature: 0
-        },
-        stream: false
-      })
-    });
+    try {
+      const response = await fetch("http://localhost:11434/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "qwen2.5-coder:3b",
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: userPrompt }
+          ],
+          format: REVIEW_SCHEMA,
+          options: {
+            temperature: 0
+          },
+          stream: false
+        })
+      });
 
-    if (!response.ok) {
-      console.error(`Error: Received status ${response.status} from Ollama for ${chunk.file}`);
+      if (!response.ok) {
+        console.error(`Error: Received status ${response.status} from Ollama for ${chunk.file}`);
+        continue;
+      }
+
+      const data = await response.json();
+      const comments = parseReviewResponse(data.message?.content || "");
+      // Ensure file name is accurate
+      for (const c of comments) {
+        if (!c.file || c.file === "unknown") {
+          c.file = chunk.file;
+        }
+      }
+      // Code Gate: Discard any comments on non-diff files (defense in depth)
+      const validComments = comments.filter((c) => c.file === chunk.file);
+      allComments.push(...validComments);
+    } catch (err: any) {
+      console.error(`Failed to review ${chunk.file} via Ollama:`, err.message);
       continue;
     }
 
-    const data = await response.json();
-    const comments = parseReviewResponse(data.message?.content || "");
-    // Ensure file name is accurate
-    for (const c of comments) {
-      if (!c.file || c.file === "unknown") {
-        c.file = chunk.file;
-      }
-    }
-    // Code Gate: Discard any comments on non-diff files (defense in depth)
-    const validComments = comments.filter((c) => c.file === chunk.file);
-    allComments.push(...validComments);
   }
 
   return [...allLeaks, ...missingTestComments, ...allComments];
