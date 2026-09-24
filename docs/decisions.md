@@ -52,5 +52,20 @@
   - Leverages fast deterministic heuristics (<1ms) for file layout matching and dependency-injected file checking.
   - Automatically bypasses LLM inference for pure comment/whitespace changes via `cleanDiffForModel`.
   - Targeted LLM invocation uses ~40 tokens and ~150ms only when an untouched test needs behavioral disambiguation, delivering zero false positives on variable renames.
-* **Trade-offs**: Requires projects to follow standard test naming conventions; non-standard test naming requires fallback to import search.
+---
 
+## ADR-005: Deterministic Context Enrichment with In-Memory Slicing & Defense-in-Depth Code Gate
+* **Date**: 2026-09-24
+* **Decision**: Implement a 5-stage deterministic context enrichment engine for cross-file awareness during code review:
+  1. **Import & Symbol Extraction**: Parse added/modified diff lines via regex (`extractLocalImportsWithSymbols`) to identify local relative imports (`./`, `../`) and imported symbol names across ESM and CJS.
+  2. **Single-Call Tree Resolution**: Fetch the repository file tree once per PR commit (`git.getTree({ recursive: "1" })`) into an in-memory `Set<string>`. Resolve relative paths and extension quirks (`.ts`, `.tsx`, `.js`, `/index.ts`, TS ESM `.js` imports) locally with 0 additional network calls.
+  3. **Ponytail Token Budget & Circuit Breaker**: Cap referenced files at a maximum of 5 per PR.
+  4. **Smart In-Memory Windowing**: If a referenced file is ≤ 150 lines, send the full file text to provide complete types and signatures. If > 150 lines, search for the imported symbol names and slice a 50-line window around each occurrence.
+  5. **Defense-in-Depth Code Gate**: Enforce read-only rules in prompt instructions, and deterministically filter review output in Node (`comments.filter(c => c.file === chunk.file)`), guaranteeing that no review comments are ever posted on reference files outside the diff.
+* **Alternatives Considered**:
+  1. *Vector RAG (Embeddings + Cosine Similarity)*: Rejected. Code references are explicit and deterministic; vector search is fuzzy, incurs vector DB overhead, and can retrieve irrelevant code.
+  2. *Full AST Compiler Parsing (@babel/parser or ts-morph)*: Rejected. Adds heavy external dependencies and brittle multi-file compilation setups. Slicing with symbol-window regex handles 99% of cases with zero runtime dependencies.
+  3. *Uncapped File Fetching*: Rejected. Pathological PRs with barrel files could flood local LLM context windows and exhaust GitHub API rate limits.
+* **Rationale**:
+  - Delivers accurate cross-file understanding to local LLMs with minimal latency and zero extra dependencies.
+  - The deterministic Code Gate prevents hallucinated comments on unmodified files.

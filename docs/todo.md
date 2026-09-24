@@ -15,10 +15,13 @@
 - [x] End-to-end test with live GitHub repo: verified on real PR (secrets, unhandled I/O, clean code)
 
 ## Milestone 3: Linked-File & Context Enrichment Engine
-- [ ] Import analysis: detect external module imports and dependencies touched in the diff
-- [ ] Context resolver: fetch referenced file definitions via Octokit to provide cross-file awareness
+- [x] Import analysis: detect external module imports and dependencies touched in the diff
+- [x] Context resolver: fetch referenced file definitions via Octokit to provide cross-file awareness
 - [x] Missing test detection: verify if newly added functions/modules have corresponding test files (hybrid static + targeted LLM semantic filter)
-- [ ] Multi-file review prompt: combine diff + linked file snippets for contextual verification
+- [x] Multi-file review prompt: combine diff + linked file snippets for contextual verification
+
+
+
 
 ## Milestone 4: Future Improvements & Advanced Capabilities
 - [ ] Private IP & SSRF Verification Tool: check hardcoded endpoints against private IP ranges (10.x, 192.168.x, 169.254.169.254 / AWS metadata) to prevent intranet leaks

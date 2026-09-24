@@ -5,8 +5,19 @@ import { REVIEW_SCHEMA } from "./schema.js";
 import { runGitleaks } from "./gitleaks.js";
 import { cleanDiffForModel, splitDiffIntoFiles, isIgnoredFile } from "./diffCleaner.js";
 import { detectMissingTests, isLogicFile, type TestDetectorOptions } from "./testDetector.js";
+import {
+  extractLocalImportsWithSymbols,
+  resolveImportToFile,
+  sliceContextSnippet,
+} from "./contextResolver.js";
 
-export async function reviewDiff(diff: string, options?: TestDetectorOptions): Promise<ReviewComment[]> {
+export interface ReviewOptions extends TestDetectorOptions {
+  getRepoFiles?: () => Promise<Set<string>>;
+  getFileContent?: (path: string) => Promise<string | null>;
+  maxContextFiles?: number;
+}
+
+export async function reviewDiff(diff: string, options?: ReviewOptions): Promise<ReviewComment[]> {
   const trimmedDiff = diff.trim();
   if (!trimmedDiff) {
     return [];
@@ -34,6 +45,8 @@ export async function reviewDiff(diff: string, options?: TestDetectorOptions): P
 
   // 4. AI REVIEW GATE: Review each code file individually with clean context
   const allComments: ReviewComment[] = [];
+  let repoFiles: Set<string> | null = null;
+  const maxContextFiles = options?.maxContextFiles ?? 5;
 
   for (const chunk of activeChunks) {
     // Only review executable logic files for runtime safety (skip tests, types, configs, schemas)
@@ -47,6 +60,42 @@ export async function reviewDiff(diff: string, options?: TestDetectorOptions): P
       continue;
     }
 
+    let userPrompt = cleanedDiff;
+
+    // Context enrichment: resolve and fetch imported local dependencies
+    if (options?.getRepoFiles && options?.getFileContent) {
+      if (!repoFiles) {
+        try {
+          repoFiles = await options.getRepoFiles();
+        } catch (err: any) {
+          console.error("Failed to fetch repo files for context enrichment:", err.message);
+        }
+      }
+
+      if (repoFiles && repoFiles.size > 0) {
+        const importRefs = extractLocalImportsWithSymbols(chunk.rawDiff);
+        const resolvedSnippets: string[] = [];
+        const seenPaths = new Set<string>();
+
+        for (const ref of importRefs) {
+          if (resolvedSnippets.length >= maxContextFiles) break;
+          const targetPath = resolveImportToFile(chunk.file, ref.path, repoFiles);
+          if (!targetPath || seenPaths.has(targetPath)) continue;
+          seenPaths.add(targetPath);
+
+          const content = await options.getFileContent(targetPath);
+          if (content) {
+            const snippet = sliceContextSnippet(content, ref.symbols, 150);
+            resolvedSnippets.push(`File: ${targetPath}\n\`\`\`\n${snippet}\n\`\`\``);
+          }
+        }
+
+        if (resolvedSnippets.length > 0) {
+          userPrompt = `### REFERENCED CONTEXT FILES (READ-ONLY REFERENCE ONLY):\n${resolvedSnippets.join("\n\n")}\n\n### PULL REQUEST DIFF TO REVIEW:\n${cleanedDiff}`;
+        }
+      }
+    }
+
     const response = await fetch("http://localhost:11434/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -54,7 +103,7 @@ export async function reviewDiff(diff: string, options?: TestDetectorOptions): P
         model: "qwen2.5-coder:3b",
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: cleanedDiff }
+          { role: "user", content: userPrompt }
         ],
         format: REVIEW_SCHEMA,
         options: {
@@ -77,7 +126,9 @@ export async function reviewDiff(diff: string, options?: TestDetectorOptions): P
         c.file = chunk.file;
       }
     }
-    allComments.push(...comments);
+    // Code Gate: Discard any comments on non-diff files (defense in depth)
+    const validComments = comments.filter((c) => c.file === chunk.file);
+    allComments.push(...validComments);
   }
 
   return [...allLeaks, ...missingTestComments, ...allComments];
