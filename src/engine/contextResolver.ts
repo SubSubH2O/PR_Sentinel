@@ -28,8 +28,11 @@ export function extractLocalImportsWithSymbols(rawDiff: string): LocalImportRefe
   const esmRegex = /(?:import|export)\s+([\s\S]*?)\s+from\s+['"](\.{1,2}\/[^'"]+)['"]/g;
   let match: RegExpExecArray | null;
   while ((match = esmRegex.exec(addedText)) !== null) {
-    const clause = match[1].trim();
+    const rawClause = match[1];
     const importPath = match[2];
+    if (!rawClause || !importPath) continue;
+
+    const clause = rawClause.trim();
 
     if (!importMap.has(importPath)) {
       importMap.set(importPath, new Set());
@@ -39,7 +42,7 @@ export function extractLocalImportsWithSymbols(rawDiff: string): LocalImportRefe
     if (clause.includes("{")) {
       const braceContent = clause.slice(clause.indexOf("{") + 1, clause.lastIndexOf("}"));
       for (const rawSym of braceContent.split(",")) {
-        const sym = rawSym.trim().split(/\s+as\s+/)[0].trim();
+        const sym = rawSym.trim().split(/\s+as\s+/)[0]?.trim();
         if (sym) symbolSet.add(sym);
       }
     } else {
@@ -53,8 +56,11 @@ export function extractLocalImportsWithSymbols(rawDiff: string): LocalImportRefe
   // 2. CommonJS: const ... = require('./path')
   const cjsRegex = /(?:const|let|var)\s+([\s\S]*?)\s*=\s*require\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g;
   while ((match = cjsRegex.exec(addedText)) !== null) {
-    const clause = match[1].trim();
+    const rawClause = match[1];
     const importPath = match[2];
+    if (!rawClause || !importPath) continue;
+
+    const clause = rawClause.trim();
 
     if (!importMap.has(importPath)) {
       importMap.set(importPath, new Set());
@@ -64,7 +70,7 @@ export function extractLocalImportsWithSymbols(rawDiff: string): LocalImportRefe
     if (clause.includes("{")) {
       const braceContent = clause.slice(clause.indexOf("{") + 1, clause.lastIndexOf("}"));
       for (const rawSym of braceContent.split(",")) {
-        const sym = rawSym.trim().split(/\s+as\s+/)[0].trim();
+        const sym = rawSym.trim().split(/\s+as\s+/)[0]?.trim();
         if (sym) symbolSet.add(sym);
       }
     } else {
@@ -115,15 +121,19 @@ export function sliceContextSnippet(
   let prev = -1;
 
   for (const lineIdx of sorted) {
+    const lineContent = lines[lineIdx];
+    if (lineContent === undefined) continue;
+
     if (prev !== -1 && lineIdx > prev + 1) {
       result.push("// ... [skipped lines] ...");
     }
-    result.push(lines[lineIdx]);
+    result.push(lineContent);
     prev = lineIdx;
   }
 
   return result.join("\n");
 }
+
 
 /**
  * Extracts local relative import paths from added/modified lines in a diff.
