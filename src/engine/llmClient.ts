@@ -1,3 +1,5 @@
+import "dotenv/config";
+
 export interface LlmMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -13,17 +15,39 @@ export interface LlmClientOptions {
   temperature?: number;
 }
 
+function getLlmConfig() {
+  const baseUrl = process.env.LLM_BASE_URL?.trim();
+  const model = process.env.LLM_MODEL?.trim();
+  const apiKey = process.env.LLM_API_KEY?.trim() || "";
+
+  if (!baseUrl) {
+    throw new Error(
+      "[Config Error] LLM_BASE_URL is not configured. Please define LLM_BASE_URL in your .env file (e.g. http://localhost:11434/v1 or https://api.openai.com/v1)."
+    );
+  }
+
+  if (!model) {
+    throw new Error(
+      "[Config Error] LLM_MODEL is not configured. Please define LLM_MODEL in your .env file (e.g. qwen2.5-coder:3b or gpt-4o-mini)."
+    );
+  }
+
+  return {
+    baseUrl: baseUrl.replace(/\/+$/, ""),
+    apiKey,
+    model,
+  };
+}
+
 /**
  * Universal OpenAI-compatible LLM client.
- * Supports Local Ollama (/v1), OpenAI, Gemini, Groq, DeepSeek, vLLM.
+ * Enforces explicit configuration (Fail-Fast) without silent defaults.
  */
 export async function callLlm(
   messages: LlmMessage[],
   options?: LlmClientOptions
 ): Promise<string> {
-  const baseUrl = (process.env.LLM_BASE_URL || "http://localhost:11434/v1").replace(/\/+$/, "");
-  const apiKey = process.env.LLM_API_KEY || "ollama";
-  const model = process.env.LLM_MODEL || "qwen2.5-coder:3b";
+  const { baseUrl, apiKey, model } = getLlmConfig();
 
   const requestBody: Record<string, any> = {
     model,
@@ -44,12 +68,16 @@ export async function callLlm(
   const endpoint = `${baseUrl}/chat/completions`;
 
   try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (apiKey) {
+      headers["Authorization"] = `Bearer ${apiKey}`;
+    }
+
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
+      headers,
       body: JSON.stringify(requestBody),
     });
 
