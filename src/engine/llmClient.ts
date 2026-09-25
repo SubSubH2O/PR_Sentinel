@@ -22,7 +22,7 @@ function getLlmConfig() {
 
   if (!baseUrl) {
     throw new Error(
-      "[Config Error] LLM_BASE_URL is not configured. Please define LLM_BASE_URL in your .env file (e.g. http://localhost:11434/v1 or https://api.openai.com/v1)."
+      "[Config Error] LLM_BASE_URL is not configured. Please define LLM_BASE_URL in your .env file (e.g. https://api.openai.com/v1)."
     );
   }
 

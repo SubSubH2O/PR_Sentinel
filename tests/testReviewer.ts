@@ -359,6 +359,29 @@ diff --git a/tests/testMetadata.ts b/tests/testMetadata.ts
   } else {
     console.error("FAIL: reviewDiff did not detect metadata endpoint!");
   }
+
+  console.log("\n=========================================");
+  console.log("TEST 17: Universal LLM Client Integration in reviewDiff");
+  const logicDiff = `
+diff --git a/src/services/order.ts b/src/services/order.ts
+--- a/src/services/order.ts
++++ b/src/services/order.ts
+@@ -1,2 +1,3 @@
++export function parseData(raw: string) { return JSON.parse(raw); }
+diff --git a/tests/testOrder.ts b/tests/testOrder.ts
+--- a/tests/testOrder.ts
++++ b/tests/testOrder.ts
+@@ -1,2 +1,3 @@
++it('order', () => {});
+`;
+  const res17 = await reviewDiff(logicDiff, { checkFileExists: async () => true });
+  console.log(JSON.stringify(res17, null, 2));
+  const orderError = res17.find(c => c.category === "MISSING_ERROR_HANDLING" && c.file === "src/services/order.ts");
+  if (orderError) {
+    console.log("✔ Universal LLM Client successfully executed and flagged unhandled JSON.parse.");
+  } else {
+    console.error("FAIL: reviewDiff did not flag unhandled JSON.parse via callLlm!");
+  }
 }
 
 runTestSuite();
