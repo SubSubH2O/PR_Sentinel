@@ -25,7 +25,8 @@ app.post("/webhook", async(req: any, res) => {
     // console.log("Received signature header:", signature);
     // console.log("Secret present in env:", Boolean(process.env.WEBHOOK_SECRET));
     // console.log("Raw body length:", req.rawBody?.length);
-    const isAuthentic = verifySignature(signature, req.rawBody, process.env.WEBHOOK_SECRET || "");
+    const secret = process.env.WEBHOOK_SECRET || process.env.GITHUB_WEBHOOK_SECRET || "";
+    const isAuthentic = verifySignature(signature, req.rawBody, secret);
     if (!isAuthentic) {
         return res.status(401).send("Invalid signature");
     }
