@@ -23,7 +23,6 @@
 
 
 
-## Milestone 4: Future Improvements & Advanced Capabilities
-- [ ] Private IP & SSRF Verification Tool: check hardcoded endpoints against private IP ranges (10.x, 192.168.x, 169.254.169.254 / AWS metadata) to prevent intranet leaks
-- [ ] Semantic Test Legitimacy & Coverage Audit: verify tests contain meaningful assertions and exercise realistic edge/error paths rather than superficial calls or assertion-free execution
+## Milestone 4: Security & Hardening
+- [x] Private IP & SSRF Verification Gate: detect hardcoded private IPs (10.x, 192.168.x, 172.16.x) and cloud metadata targets (169.254.169.254, metadata.google.internal) before LLM invocation
 

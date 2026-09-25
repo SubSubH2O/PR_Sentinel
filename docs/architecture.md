@@ -36,12 +36,15 @@ Developer opens/updates PR on GitHub
                 ├── Step 3A: Gitleaks Secret Gate (25ms in-memory pipe)
                 │      └── Detect credentials across all file diff chunks
                 │
-                ├── Step 3B: Missing Test Gate (testDetector)
+                ├── Step 3B: SSRF & Private IP Gate (ipDetector, <1ms in-memory)
+                │      └── Detect cloud metadata (169.254.x, google.internal), private subnets, & localhost
+                │
+                ├── Step 3C: Missing Test Gate (testDetector)
                 │      ├── Filter logic files (`isLogicFile`)
                 │      ├── Check candidate test paths in PR diff and repo branch (`repos.getContent`)
                 │      └── If test untouched, verify behavioral changes with targeted LLM micro-prompt
                 │
-                └── Step 3C: AI Semantic Review Gate (with Context Enrichment)
+                └── Step 3D: AI Semantic Review Gate (with Context Enrichment)
                        ├── Extract local relative imports & symbols (contextResolver)
                        ├── In-memory path resolution against repo tree
                        ├── Fetch up to 5 linked files & slice 50-line symbol window
@@ -72,6 +75,7 @@ PR_Sentinel/
 │   │   ├── contextResolver.ts# Local import extraction, path resolution, window slicing
 │   │   ├── diffCleaner.ts    # Multi-file chunker, hunk line mapper, comment stripper
 │   │   ├── gitleaks.ts       # In-memory Gitleaks pipe execution
+│   │   ├── ipDetector.ts     # In-memory SSRF & RFC 1918 Private IP detector
 │   │   ├── parser.ts         # Response sanitizer
 │   │   ├── prompts.ts        # Declarative LLM instructions for error handling & read-only context
 │   │   ├── reviewer.ts       # Pipeline orchestrator
@@ -86,6 +90,7 @@ PR_Sentinel/
 │   ├── testContextResolver.ts# Context resolver unit suite (11 test suites)
 │   ├── testDetector.ts       # Test detector unit suite (16 static + 4 async cases)
 │   ├── testGithub.ts         # GitHub client unit suite (4 integration tests)
+│   ├── testIpDetector.ts     # SSRF & Private IP detector unit suite (7 test suites)
 │   └── testReviewer.ts       # Full review engine evaluation suite (15 fixtures)
 ├── .gitignore
 ├── package.json

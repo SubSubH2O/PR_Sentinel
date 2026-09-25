@@ -10,6 +10,8 @@ import {
   resolveImportToFile,
   sliceContextSnippet,
 } from "./contextResolver.js";
+import { detectSsrfAndPrivateIps } from "./ipDetector.js";
+
 
 export interface ReviewOptions extends TestDetectorOptions {
   getRepoFiles?: () => Promise<Set<string>>;
@@ -40,10 +42,13 @@ export async function reviewDiff(diff: string, options?: ReviewOptions): Promise
     }
   }
 
-  // 3. MISSING TEST GATE: Check for missing test files or untested logic changes
+  // 3. FAIL-FAST GATE: Detect hardcoded SSRF / Private IPs (<1ms in-memory)
+  const ssrfComments = detectSsrfAndPrivateIps(activeChunks);
+
+  // 4. MISSING TEST GATE: Check for missing test files or untested logic changes
   const missingTestComments = await detectMissingTests(activeChunks, options);
 
-  // 4. AI REVIEW GATE: Review each code file individually with clean context
+  // 5. AI REVIEW GATE: Review each code file individually with clean context
   const allComments: ReviewComment[] = [];
   let repoFiles: Set<string> | null = null;
   const maxContextFiles = options?.maxContextFiles ?? 5;
@@ -137,5 +142,5 @@ export async function reviewDiff(diff: string, options?: ReviewOptions): Promise
 
   }
 
-  return [...allLeaks, ...missingTestComments, ...allComments];
+  return [...allLeaks, ...ssrfComments, ...missingTestComments, ...allComments];
 }
