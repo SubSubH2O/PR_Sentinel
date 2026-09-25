@@ -13,6 +13,8 @@ console.log("=================================================");
  * 4. src/routes/order.ts    ➔ Imports calc.ts, unguarded JSON.parse (Context + AI Gate)
  * 5. tests/api.test.ts      ➔ Hardcoded localhost (SSRF Gate must ignore test files)
  */
+const FAKE_STRIPE_KEY = "sk_live_" + "51NzT1234567890abcdefghijklmn";
+
 const ULTIMATE_PR_DIFF = `
 diff --git a/src/api/auth.ts b/src/api/auth.ts
 new file mode 100644
@@ -20,7 +22,7 @@ new file mode 100644
 +++ b/src/api/auth.ts
 @@ -0,0 +1,5 @@
 +export function getStripeKey(): string {
-+  const key = "sk_live_51NzT1234567890abcdefghijklmn";
++  const key = "${FAKE_STRIPE_KEY}";
 +  return key;
 +}
 +

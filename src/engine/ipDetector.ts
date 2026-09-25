@@ -8,7 +8,7 @@ const METADATA_HOSTNAMES = [
   "metadata.tencentyun.com",
   "instance-data"
 ];
-const LOCALHOST_REGEX = /\b(?:https?:\/\/)?localhost(?::\d+)?\b/i;
+const LOCALHOST_REGEX = /\b(?:https?|wss?|mongodb|postgres|redis|amqp):\/\/localhost(?::\d+)?\b|\blocalhost:\d+\b/i;
 
 export function isTestOrMockFile(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, "/");
@@ -19,6 +19,32 @@ export function isTestOrMockFile(filePath: string): boolean {
 }
 
 /**
+ * Checks whether a file should be scanned for SSRF vulnerabilities.
+ * Excludes documentation, JSON, configuration, test/mock suites, and scanner definition files.
+ */
+export function shouldScanForSsrf(filePath: string): boolean {
+  const normalized = filePath.replace(/\\/g, "/");
+  const isCode = /\.(ts|js|tsx|jsx)$/.test(normalized);
+  if (!isCode) return false;
+
+  // Skip tests, mocks, declaration files, and configs
+  if (
+    isTestOrMockFile(normalized) ||
+    /\.d\.[jt]s$/.test(normalized) ||
+    /\.config\.[jt]s$/.test(normalized)
+  ) {
+    return false;
+  }
+
+  // Skip rule engine definitions / detectors / prompts / schemas to avoid flagging rules
+  if (/(ipDetector|testDetector|prompts?|schemas?)\.[jt]sx?$/i.test(normalized)) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
  * Deterministic pre-LLM security gate to detect hardcoded private subnets,
  * cloud metadata targets, and development loopback addresses in PR diffs.
  */
@@ -26,7 +52,7 @@ export function detectSsrfAndPrivateIps(chunks: FileDiffChunk[]): ReviewComment[
   const comments: ReviewComment[] = [];
 
   for (const chunk of chunks) {
-    if (isTestOrMockFile(chunk.file)) {
+    if (!shouldScanForSsrf(chunk.file)) {
       continue;
     }
 

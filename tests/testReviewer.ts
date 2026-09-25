@@ -334,6 +334,31 @@ export function dangerousHelper(raw: string) {
   } else {
     console.log("✔ Code Gate strictly prevented any comments on referenced file dangerousHelper.ts.");
   }
+
+  console.log("\n=========================================");
+  console.log("TEST 16: SSRF Cloud Metadata Detection (Expect: SSRF_OR_PRIVATE_IP)");
+  const ssrfDiff = `
+diff --git a/src/services/metadata.ts b/src/services/metadata.ts
+--- a/src/services/metadata.ts
++++ b/src/services/metadata.ts
+@@ -1,2 +1,4 @@
++export function getMetadata() {
++  return fetch("http://169.254.169.254/latest/meta-data");
++}
+diff --git a/tests/testMetadata.ts b/tests/testMetadata.ts
+--- a/tests/testMetadata.ts
++++ b/tests/testMetadata.ts
+@@ -1,2 +1,3 @@
++it('metadata', () => {});
+`;
+  const res16 = await reviewDiff(ssrfDiff, { checkFileExists: async () => true });
+  console.log(JSON.stringify(res16, null, 2));
+  const ssrfMatch = res16.find(c => c.category === "SSRF_OR_PRIVATE_IP" && c.file === "src/services/metadata.ts");
+  if (ssrfMatch) {
+    console.log("✔ SSRF Gate successfully detected metadata endpoint in reviewDiff.");
+  } else {
+    console.error("FAIL: reviewDiff did not detect metadata endpoint!");
+  }
 }
 
 runTestSuite();
