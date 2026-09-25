@@ -19,40 +19,39 @@ PR Sentinel is an automated GitHub Pull Request pre-review bot built with TypeSc
 
 ## Review Pipeline Architecture
 
-```
-[ Developer opens/updates PR on GitHub ]
-                    │
-                    ▼
-[ 1. Webhook Ingestion & Security ]
-  • Express receiver catches POST /webhook
-  • crypto.timingSafeEqual verifies HMAC SHA-256 signature
-                    │
-                    ▼
-[ 2. GitHub Service (Octokit) ]
-  • Fetches raw git diff for the PR
-  • Fetches repository tree once into memory
-                    │
-                    ▼
-[ 3. Review Pipeline (Fail-Fast Hierarchy) ]
-  │
-  ├──► Gate 1A: Gitleaks Secret Gate (0 tokens, <30ms)
-  │     └── Scans diff chunks for 160+ industry token signatures
-  │
-  ├──► Gate 1B: SSRF & Private IP Gate (0 tokens, <1ms)
-  │     └── Flags cloud metadata, RFC 1918 subnets, and localhost
-  │
-  ├──► Gate 2: Missing Test Gate (Targeted micro-prompt)
-  │     └── Verifies if modified logic files have matching tests
-  │
-  └──► Gate 3: Context Enrichment & Semantic Review (Full LLM)
-        ├── Slices 50-line symbol context from imported files
-        ├── Evaluates diff + context against strict JSON schema
-        └── Code Gate: Drops comments on unmodified reference files
-                    │
-                    ▼
-[ 4. Dispatcher ]
-  • Merges comments across all gates
-  • Posts structured inline review comments back to the GitHub PR
+```mermaid
+flowchart TD
+    A([Developer Opens / Updates PR]) --> B["1. Webhook Ingestion & Security<br/><code>POST /webhook</code>"]
+    B -->|HMAC SHA-256 Valid| C["2. GitHub Service (Octokit)"]
+    B -->|Invalid Signature| B_FAIL["401 Unauthorized"]
+
+    C --> C1["Fetch PR Raw Git Diff"]
+    C --> C2["Fetch Repo Tree Once in RAM"]
+
+    C1 --> D{"3. Review Pipeline<br/>Fail-Fast Hierarchy"}
+    C2 --> D
+
+    subgraph S1 ["Static Security Gates (0 Tokens, &lt;30ms)"]
+        D --> E1["Gate 1A: Gitleaks Pipe<br/>Detect credentials across all diffs"]
+        D --> E2["Gate 1B: SSRF &amp; Private IP Gate<br/>Cloud metadata, RFC 1918, localhost"]
+    end
+
+    subgraph S2 ["Test Integrity Gate"]
+        D --> F["Gate 2: Missing Test Gate<br/>Filter logic files &amp; test candidate paths"]
+        F -->|Test untouched &amp; in repo| F_LLM["Targeted Micro-LLM Gate<br/>Verify if changes are behavioral"]
+        F -->|Test updated or missing| F_STATIC["Deterministic Decision"]
+    end
+
+    subgraph S3 ["Semantic Review Gate (Full LLM)"]
+        D --> G["Gate 3: Context Enrichment Engine"]
+        G --> G1["Extract relative imports touched in diff"]
+        G --> G2["In-memory tree path resolution"]
+        G --> G3["Slice 50-line symbol window"]
+        G1 & G2 & G3 --> H["Universal LLM Client<br/>OpenAI-compatible /v1/chat/completions"]
+        H --> I["Code Gate: Deterministically drop<br/>hallucinations on unmodified reference files"]
+    end
+
+    E1 & E2 & F_LLM & F_STATIC & I --> J["4. Comment Dispatcher<br/>Format Markdown &amp; Post to GitHub PR"]
 ```
 
 ---

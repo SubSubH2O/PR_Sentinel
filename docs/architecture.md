@@ -19,44 +19,39 @@ PR Sentinel is an automated GitHub Pull Request pre-review agent built with Type
 ## 3. Core Workflows
 
 ### The Fail-Fast Hybrid Review Pipeline
-```
-Developer opens/updates PR on GitHub
-                │
-                ▼
-[1] GitHub Webhook (POST /webhook)
-                │
-                ├── Verify HMAC SHA-256 signature
-                ▼
-[2] GitHub Service (Octokit)
-                │
-                ├── Fetch PR metadata & raw git diff
-                └── Fetch repository tree once (git.getTree)
-                ▼
-[3] Review Pipeline (reviewDiff)
-                │
-                ├── Step 3A: Gitleaks Secret Gate (25ms in-memory pipe)
-                │      └── Detect credentials across all file diff chunks
-                │
-                ├── Step 3B: SSRF & Private IP Gate (ipDetector, <1ms in-memory)
-                │      └── Detect cloud metadata (169.254.x, google.internal), private subnets, & localhost
-                │
-                ├── Step 3C: Missing Test Gate (testDetector)
-                │      ├── Filter logic files (`isLogicFile`)
-                │      ├── Check candidate test paths in PR diff and repo branch (`repos.getContent`)
-                │      └── If test untouched, verify behavioral changes with targeted LLM micro-prompt
-                │
-                └── Step 3D: AI Semantic Review Gate (with Context Enrichment)
-                       ├── Extract local relative imports & symbols (contextResolver)
-                       ├── In-memory path resolution against repo tree
-                       ├── Fetch up to 5 linked files & slice 50-line symbol window
-                       ├── Assemble prompt: [READ-ONLY CONTEXT] + [PR DIFF]
-                       ├── Enforce token-level REVIEW_SCHEMA via Universal LLM Client
-                       ├── Code Gate: Deterministically drop any comments outside active diff
-                       └── Parse validated ReviewComment[]
-                ▼
-[4] Comment Dispatcher
-                │
-                └── Post formatted PR review comment back to GitHub
+```mermaid
+flowchart TD
+    A([Developer Opens / Updates PR]) --> B["1. Webhook Ingestion & Security<br/><code>POST /webhook</code>"]
+    B -->|HMAC SHA-256 Valid| C["2. GitHub Service (Octokit)"]
+    B -->|Invalid Signature| B_FAIL["401 Unauthorized"]
+
+    C --> C1["Fetch PR Raw Git Diff"]
+    C --> C2["Fetch Repo Tree Once in RAM"]
+
+    C1 --> D{"3. Review Pipeline<br/>Fail-Fast Hierarchy"}
+    C2 --> D
+
+    subgraph S1 ["Static Security Gates (0 Tokens, &lt;30ms)"]
+        D --> E1["Gate 1A: Gitleaks Pipe<br/>Detect credentials across all diffs"]
+        D --> E2["Gate 1B: SSRF &amp; Private IP Gate<br/>Cloud metadata, RFC 1918, localhost"]
+    end
+
+    subgraph S2 ["Test Integrity Gate"]
+        D --> F["Gate 2: Missing Test Gate<br/>Filter logic files &amp; test candidate paths"]
+        F -->|Test untouched &amp; in repo| F_LLM["Targeted Micro-LLM Gate<br/>Verify if changes are behavioral"]
+        F -->|Test updated or missing| F_STATIC["Deterministic Decision"]
+    end
+
+    subgraph S3 ["Semantic Review Gate (Full LLM)"]
+        D --> G["Gate 3: Context Enrichment Engine"]
+        G --> G1["Extract relative imports touched in diff"]
+        G --> G2["In-memory tree path resolution"]
+        G --> G3["Slice 50-line symbol window"]
+        G1 & G2 & G3 --> H["Universal LLM Client<br/>OpenAI-compatible /v1/chat/completions"]
+        H --> I["Code Gate: Deterministically drop<br/>hallucinations on unmodified reference files"]
+    end
+
+    E1 & E2 & F_LLM & F_STATIC & I --> J["4. Comment Dispatcher<br/>Format Markdown &amp; Post to GitHub PR"]
 ```
 
 ---
