@@ -69,3 +69,19 @@
 * **Rationale**:
   - Delivers accurate cross-file understanding to local LLMs with minimal latency and zero extra dependencies.
   - The deterministic Code Gate prevents hallucinated comments on unmodified files.
+
+---
+
+## ADR-006: Deterministic Static IP & SSRF Verification Gate
+* **Date**: 2026-09-25
+* **Decision**: Introduce an in-memory, deterministic pre-LLM security gate to detect hardcoded private subnets, cloud metadata targets, and development loopback addresses in added diff lines using candidate regex extraction paired with `ipaddr.js` range validation.
+* **Alternatives Considered**:
+  1. *LLM-based SSRF Prompting*: Rejected due to token cost, potential model hallucinations/omissions, and non-deterministic behavior on IP literals.
+  2. *Runtime DNS Resolution (`node:dns`)*: Rejected because the PR bot runs in isolated network environments (cannot resolve internal enterprise DNS, risks lookup timeouts, and leaks hostnames to public DNS).
+  3. *Pure Regex Pattern Matching*: Rejected due to high false positives on semantic version strings (e.g. `1.2.3.4`), broadcast addresses (`0.0.0.0`), and subnet masks (`255.255.255.0`).
+* **Rationale**:
+  - `ipaddr.js` provides reliable range categorization (`linkLocal` for AWS/GCP metadata `169.254.x.x`, `private` for RFC 1918, `loopback` for 127.x.x.x).
+  - Categorizes severity by risk: Cloud Metadata as `CRITICAL`, RFC 1918 Private Subnets as `HIGH`, and Loopback in production code as `WARNING`.
+  - Automatically skips test files (`*.test.ts`, `*.spec.ts`, `__tests__/*`) and stripped comments, preventing alert fatigue.
+  - In-memory execution takes <1ms and consumes zero LLM tokens.
+
