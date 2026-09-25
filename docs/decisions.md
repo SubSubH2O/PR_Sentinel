@@ -85,3 +85,17 @@
   - Automatically skips test files (`*.test.ts`, `*.spec.ts`, `__tests__/*`) and stripped comments, preventing alert fatigue.
   - In-memory execution takes <1ms and consumes zero LLM tokens.
 
+---
+
+## ADR-007: Universal OpenAI-Compatible LLM Abstraction Layer
+* **Date**: 2026-09-25
+* **Decision**: Adopt the standard OpenAI `/v1/chat/completions` REST wire format as the unified abstraction layer (`src/engine/llmClient.ts`) across all AI-driven review gates, replacing direct proprietary Ollama `/api/chat` endpoints.
+* **Alternatives Considered**:
+  1. *LangChain / LlamaIndex*: Rejected (heavyweight dependencies, hundreds of transitive packages, prone to breaking changes and vendor churn).
+  2. *Official SDKs (@google/genai, openai)*: Rejected (multiple SDK packages to maintain; standard `fetch` with `/v1/chat/completions` covers Ollama, OpenAI, Gemini, Groq, and DeepSeek in <50 lines of code).
+* **Rationale**:
+  - Ollama natively exposes an OpenAI-compatible endpoint at `/v1/chat/completions` supporting structured JSON schema validation.
+  - Allows self-hosters to switch between local execution (`http://localhost:11434/v1`) and cloud APIs (`https://api.openai.com/v1`, Google Gemini) simply by modifying environment variables (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) with 0 code changes.
+  - Deduplicates raw `fetch` error handling across the reviewer and test detector engines.
+
+

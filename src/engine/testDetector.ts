@@ -3,6 +3,7 @@ import path from "node:path";
 import { cleanDiffForModel, type FileDiffChunk } from "./diffCleaner.js";
 import type { ReviewComment } from "../types/review.js";
 import { TEST_VERIFICATION_PROMPT, TEST_VERIFICATION_SCHEMA } from "./testPrompts.js";
+import { callLlm } from "./llmClient.js";
 
 /**
  * Checks whether a file is a source logic file that should be tested.
@@ -84,40 +85,31 @@ async function verifyDiffNeedsTest(
     return { needsTest: false, reason: "No executable code changes detected." };
   }
 
+  const content = await callLlm(
+    [
+      { role: "system", content: TEST_VERIFICATION_PROMPT },
+      { role: "user", content: `Evaluate this code diff:\n${cleanedDiff}` },
+    ],
+    {
+      schema: {
+        name: "test_verification",
+        schema: TEST_VERIFICATION_SCHEMA,
+      },
+    }
+  );
+
+  if (!content) {
+    return { needsTest: false, reason: "Model evaluation skipped or returned empty." };
+  }
+
   try {
-    const response = await fetch("http://localhost:11434/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "qwen2.5-coder:3b",
-        messages: [
-          { role: "system", content: TEST_VERIFICATION_PROMPT },
-          { role: "user", content: `Evaluate this code diff:\n${cleanedDiff}` },
-        ],
-        format: TEST_VERIFICATION_SCHEMA,
-        options: { temperature: 0 },
-        stream: false,
-      }),
-    });
-
-    if (!response.ok) {
-      return { needsTest: false, reason: "Ollama evaluation skipped due to API error" };
-    }
-
-    const data = await response.json();
-    const content = data.message?.content;
-    if (!content) {
-      return { needsTest: false, reason: "Empty response from Ollama" };
-    }
-
     const parsed = JSON.parse(content);
     return {
       needsTest: Boolean(parsed.needs_test),
       reason: parsed.reason || "Behavioral code changes detected without test updates.",
     };
   } catch (error) {
-    console.error("Failed to verify diff with Ollama:", error);
-    return { needsTest: false, reason: "Error calling model" };
+    return { needsTest: false, reason: "Failed to parse model evaluation response." };
   }
 }
 

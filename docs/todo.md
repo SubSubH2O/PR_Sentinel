@@ -25,4 +25,7 @@
 
 ## Milestone 4: Security & Hardening
 - [x] Private IP & SSRF Verification Gate: detect hardcoded private IPs (10.x, 192.168.x, 172.16.x) and cloud metadata targets (169.254.169.254, metadata.google.internal) before LLM invocation
+- [x] Universal OpenAI-Compatible LLM Client: strict fail-fast validation for local Ollama and cloud providers
+- [x] Production Docker Containerization: self-contained Alpine image bundling Node 20 and Gitleaks Go binary
+- [x] Developer Documentation: comprehensive README.md and .env.example for self-hosting
 
