@@ -1,0 +1,7 @@
+node_modules
+.git
+.gemini
+dist
+docs
+tests
+.env
