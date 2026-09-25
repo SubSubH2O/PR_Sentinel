@@ -85,7 +85,7 @@ Edit `.env`:
 
 ```env
 # GitHub Configuration
-GITHUB_WEBHOOK_SECRET=your_webhook_secret
+WEBHOOK_SECRET=your_webhook_secret  # or GITHUB_WEBHOOK_SECRET
 GITHUB_TOKEN=ghp_your_github_personal_access_token
 
 # LLM Configuration (Default: Local Ollama)
