@@ -21,37 +21,16 @@ PR Sentinel is an automated GitHub Pull Request pre-review agent built with Type
 ### The Fail-Fast Hybrid Review Pipeline
 ```mermaid
 flowchart TD
-    A([Developer Opens / Updates PR]) --> B["1. Webhook Ingestion & Security<br/><code>POST /webhook</code>"]
-    B -->|HMAC SHA-256 Valid| C["2. GitHub Service (Octokit)"]
-    B -->|Invalid Signature| B_FAIL["401 Unauthorized"]
+    A([Developer Opens / Updates PR]) --> B["1. Ingestion &amp; Signature Verification<br/><code>POST /webhook</code> (crypto.timingSafeEqual)"]
+    B -->|HMAC Valid| C["2. Fetch GitHub PR Diff &amp; Repo Tree<br/>(Octokit SDK)"]
+    B -->|HMAC Invalid| B_FAIL["401 Unauthorized (Drop Request)"]
 
-    C --> C1["Fetch PR Raw Git Diff"]
-    C --> C2["Fetch Repo Tree Once in RAM"]
+    C --> G1["3. Gate 1: Gitleaks Secret Scanner<br/>(In-memory pipe scanning for credentials in &lt;30ms)"]
+    G1 --> G2["4. Gate 2: SSRF &amp; Private IP Detector<br/>(Scans for 169.254.x, private subnets, localhost in &lt;1ms)"]
+    G2 --> G3["5. Gate 3: Missing Test Detector<br/>(Verifies modified logic files have matching unit tests)"]
+    G3 --> G4["6. Gate 4: AI Semantic Review Gate<br/>(Context enrichment + LLM check for unhandled I/O &amp; runtime errors)"]
 
-    C1 --> D{"3. Review Pipeline<br/>Fail-Fast Hierarchy"}
-    C2 --> D
-
-    subgraph S1 ["Static Security Gates (0 Tokens, &lt;30ms)"]
-        D --> E1["Gate 1A: Gitleaks Pipe<br/>Detect credentials across all diffs"]
-        D --> E2["Gate 1B: SSRF &amp; Private IP Gate<br/>Cloud metadata, RFC 1918, localhost"]
-    end
-
-    subgraph S2 ["Test Integrity Gate"]
-        D --> F["Gate 2: Missing Test Gate<br/>Filter logic files &amp; test candidate paths"]
-        F -->|Test untouched &amp; in repo| F_LLM["Targeted Micro-LLM Gate<br/>Verify if changes are behavioral"]
-        F -->|Test updated or missing| F_STATIC["Deterministic Decision"]
-    end
-
-    subgraph S3 ["Semantic Review Gate (Full LLM)"]
-        D --> G["Gate 3: Context Enrichment Engine"]
-        G --> G1["Extract relative imports touched in diff"]
-        G --> G2["In-memory tree path resolution"]
-        G --> G3["Slice 50-line symbol window"]
-        G1 & G2 & G3 --> H["Universal LLM Client<br/>OpenAI-compatible /v1/chat/completions"]
-        H --> I["Code Gate: Deterministically drop<br/>hallucinations on unmodified reference files"]
-    end
-
-    E1 & E2 & F_LLM & F_STATIC & I --> J["4. Comment Dispatcher<br/>Format Markdown &amp; Post to GitHub PR"]
+    G4 --> D["7. Merge Comments &amp; Dispatch<br/>(Posts structured inline review back to GitHub PR)"]
 ```
 
 ---
