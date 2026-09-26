@@ -1,7 +1,10 @@
 FROM node:20-alpine
 
-# Install git and gitleaks binary
-RUN apk add --no-cache git gitleaks
+# Install git
+RUN apk add --no-cache git
+
+# Copy official static Gitleaks binary from official image
+COPY --from=zricethezav/gitleaks:latest /usr/bin/gitleaks /usr/local/bin/gitleaks
 
 WORKDIR /app
 
