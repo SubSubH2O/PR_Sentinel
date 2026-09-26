@@ -66,7 +66,7 @@ docker run -d -p 3000:3000 --env-file .env pr-sentinel
 
 Forward webhooks locally via [smee.io](https://smee.io):
 ```bash
-npx smee -u https://smee.io/YOUR_CHANNEL -t http://localhost:3000/webhook
+npx smee-client -u https://smee.io/YOUR_CHANNEL -t http://localhost:3000/webhook
 ```
 
 ---
