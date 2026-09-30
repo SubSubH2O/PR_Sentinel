@@ -5,6 +5,7 @@ import {
   detectMissingTests,
   extractTestTitlesFromDiff,
   classifyPrFiles,
+  isDedicatedTestFile,
 } from "../src/engine/testDetector.js";
 
 console.log("=========================================");
@@ -35,6 +36,14 @@ assert.equal(isLogicFile("backend/src/db/pool.ts"), false, "Should exclude datab
 assert.equal(isLogicFile("backend/src/db/seed.ts"), false, "Should exclude database seed file");
 
 console.log("   ✔ isLogicFile() passed all assertions.");
+
+// 1B. Tests for isDedicatedTestFile()
+console.log("1B. Testing isDedicatedTestFile()...");
+assert.equal(isDedicatedTestFile("src/engine/testDetector.ts", "tests/testDetector.ts"), true);
+assert.equal(isDedicatedTestFile("src/engine/reviewer.ts", "tests/testReviewer.ts"), true);
+assert.equal(isDedicatedTestFile("src/services/billing.ts", "tests/testBilling.ts"), true);
+assert.equal(isDedicatedTestFile("src/repositories/notes.repository.ts", "tests/unit/notes.routes.test.ts"), false);
+console.log("   ✔ isDedicatedTestFile() passed all assertions.");
 
 // 2. Tests for getCandidateTestPaths()
 console.log("2. Testing getCandidateTestPaths()...");

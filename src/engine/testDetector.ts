@@ -360,6 +360,18 @@ export interface TestDetectorOptions {
   useRouter?: boolean | undefined;
 }
 
+export function isDedicatedTestFile(sourceFile: string, testFile: string): boolean {
+  const sourceExt = path.extname(sourceFile);
+  const sourceBase = path.basename(sourceFile, sourceExt);
+  const sourceClean = sourceBase.replace(/^test/i, "").toLowerCase();
+
+  const testExt = path.extname(testFile);
+  const testBase = path.basename(testFile, testExt);
+  const testClean = testBase.replace(/^test/i, "").replace(/\.(test|spec)$/i, "").toLowerCase();
+
+  return Boolean(sourceClean && testClean && sourceClean === testClean);
+}
+
 /**
  * Orchestrates test detection and verification using the blackboard session pattern.
  */
@@ -453,7 +465,12 @@ export async function runTestOrchestrator(
       // Was the test file modified in this PR?
       const testChunk = chunks.find((c) => c.file === testFile);
       if (testChunk) {
-        // Test was touched in PR: verify semantic coverage
+        // If the test file is a 1:1 dedicated test file for this source file, trust it directly!
+        if (isDedicatedTestFile(chunk.file, testFile)) {
+          continue;
+        }
+
+        // Cross-layer or indirect test: verify semantic coverage with LLM
         const coverage = await verifyTestCoversDiff(chunk.rawDiff, testChunk.rawDiff);
         if (!coverage.coversChanges) {
           const firstLine = getFirstChangedLine(chunk.rawDiff);

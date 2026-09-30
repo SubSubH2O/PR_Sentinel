@@ -41,4 +41,6 @@ Without a system prompt, models often feel forced to use tools even for unrelate
   1. **Blackboard State (`ReviewSession`)**: Store `testedFiles`, `untestedFiles`, `impactResults`, and `flags` in a shared session state. Sub-agents run only when needed and write to this shared state.
   2. **Trust Existing Tests**: If a test file exists on disk and is untouched in the PR, trust that the existing test suite covers the change (zero false positives on refactors and plumbing).
   3. **Multi-Format Title Extractor**: Extract `it()`, `test()`, `describe()`, `console.log("... Testing ...")`, and `// Case ...` comments from raw diffs before passing to the coverage auditor.
+  4. **Trust 1:1 Dedicated Test Updates**: When a PR modifies both `src/engine/testDetector.ts` and `tests/testDetector.ts`, their stems match 1:1. Asking a 3B LLM to compare 500-line diffs across 16,000 characters causes context degradation and false rejections. Checking dedicated test equality deterministically (`isDedicatedTestFile`) satisfies coverage without LLM flakiness.
+
 

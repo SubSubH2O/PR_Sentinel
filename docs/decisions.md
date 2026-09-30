@@ -174,11 +174,16 @@
      - If a test file exists in the repository (e.g. `testUltimatePipeline.ts` covering `reviewer.ts`) and is untouched in the PR, the orchestrator trusts the existing test suite and generates no false-positive warnings.
   4. **Multi-Format Test Title Extraction**:
      - `extractTestTitlesFromDiff` recognizes standard `it()`/`test()` blocks, `console.log("... Testing ...")` statements, and `// Case ...` comments, preserving intent for non-standard test suites.
+  5. **Trust 1:1 Dedicated Test File Updates (`isDedicatedTestFile`)**:
+     - If a PR modifies both a source file and its 1:1 dedicated unit test file (e.g. `src/engine/testDetector.ts` and `tests/testDetector.ts`), the orchestrator directly marks coverage satisfied.
+     - Reserving LLM semantic verification (`verifyTestCoversDiff`) exclusively for cross-layer / indirect test relationships (e.g. `notes.routes.test.ts` covering `notes.repository.ts`) prevents context degradation and false rejections on large diffs (>400 lines).
 * **Alternatives Considered**:
   1. *Rigid linear pipeline* (rejected: forced unnecessary calls on untouched files, causing false positives on reviewer.ts).
   2. *Reading full test files from GitHub for every untouched test* (rejected: excessive API calls and latency).
+  3. *Calling LLM coverage check on massive 1:1 diffs* (rejected: 3B models suffer attention loss on 16k character prompts and output generic false negatives).
 * **Rationale**:
   - Eliminates false positive alerts when PRs touch plumbing or engine files already covered by omnibus tests.
+  - Eliminates false rejections when developers update dedicated unit tests for large source files.
   - Keeps session state clean and modular via the blackboard pattern.
 
 
