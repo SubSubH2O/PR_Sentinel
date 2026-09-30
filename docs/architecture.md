@@ -41,8 +41,10 @@ Developer opens/updates PR on GitHub
                 │
                 ├── Step 3C: Missing Test Gate (testDetector)
                 │      ├── Filter logic files (`isLogicFile`)
-                │      ├── Check candidate test paths in PR diff and repo branch (`repos.getContent`)
-                │      └── If test untouched, verify behavioral changes with targeted LLM micro-prompt
+                │      ├── Expand candidate test paths (`tests/`, `tests/unit/`, stems like `notes.*`)
+                │      ├── Check candidate paths via in-memory repo tree (`cachedRepoFiles.has`)
+                │      ├── If test untouched in PR, verify behavioral change with LLM micro-prompt
+                │      └── If test touched in PR, verify semantic coverage via test title extraction
                 │
                 └── Step 3D: AI Semantic Review Gate (with Context Enrichment)
                        ├── Extract local relative imports & symbols (contextResolver)

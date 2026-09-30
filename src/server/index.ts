@@ -4,7 +4,6 @@ import { verifySignature } from "./verifySignature.js";
 import {
   getPullRequestDiff,
   postReviewComment,
-  checkRepoFileExists,
   getRepoFiles,
   getFileContent,
 } from "./github.js";
@@ -52,15 +51,19 @@ app.post("/webhook", async(req: any, res) => {
         const baseRef = pull_request.base?.ref || "main";
         const headSha = pull_request.head?.sha || "main";
         let cachedRepoFiles: Set<string> | null = null;
+        const fetchFiles = async () => {
+          if (!cachedRepoFiles) {
+            cachedRepoFiles = await getRepoFiles(owner, repo, headSha);
+          }
+          return cachedRepoFiles;
+        };
 
         const comments = await reviewDiff(diff, {
-          checkFileExists: (filePath: string) => checkRepoFileExists(owner, repo, filePath, baseRef),
-          getRepoFiles: async () => {
-            if (!cachedRepoFiles) {
-              cachedRepoFiles = await getRepoFiles(owner, repo, headSha);
-            }
-            return cachedRepoFiles;
+          checkFileExists: async (filePath: string) => {
+            const files = await fetchFiles();
+            return files.has(filePath);
           },
+          getRepoFiles: fetchFiles,
           getFileContent: (filePath: string) => getFileContent(owner, repo, filePath, headSha, 150),
           maxContextFiles: 5,
         });
