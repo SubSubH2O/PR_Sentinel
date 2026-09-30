@@ -70,10 +70,10 @@ Categorize each changed non-test file into EXACTLY ONE of three buckets (ignored
 
 2. "covered": Business logic or UI files that have a matching test file in the AVAILABLE TEST FILES list:
    - CRITICAL: "test_file" MUST BE ONE OF THE EXACT PATHS LISTED IN "AVAILABLE TEST FILES ACROSS REPOSITORY".
-   - If a test file with a matching name or stem exists in AVAILABLE TEST FILES (e.g. tests/testDetector.ts for src/engine/testDetector.ts, tests/testReviewer.ts or testUltimatePipeline.ts for src/engine/reviewer.ts), it MUST be placed in "covered", NEVER in "needs_test" or "ignored".
+   - If a test file with a matching name or stem exists in AVAILABLE TEST FILES (e.g. tests/user.test.ts for src/services/user.ts, tests/testBilling.ts for src/billing.ts), it MUST be placed in "covered", NEVER in "needs_test" or "ignored".
    - NEVER invent or make up a test file path that is not in the AVAILABLE TEST FILES list.
-   - Recognize integration tests (e.g. backend/tests/integration/notes.routes.test.ts covers notes routes/controllers/repositories/API).
-   - Recognize pipeline, e2e, and omnibus test suites (e.g. testUltimatePipeline.ts, app.test.ts, e2e.test.ts) as covering core pipeline/reviewer engines (e.g. src/engine/reviewer.ts).
+   - Recognize integration and route tests (e.g. backend/tests/integration/orders.routes.test.ts covers orders controllers, routes, repositories, and API slices).
+   - Recognize pipeline, e2e, and omnibus test suites (e.g. test files containing 'pipeline', 'e2e', 'omnibus', 'app', or 'system') as covering core engine, orchestrator, and reviewer files.
 
 3. "needs_test": Business logic, utilities, services, or UI components that have NO matching test file in the AVAILABLE TEST FILES list:
    - If no matching test file exists in the AVAILABLE TEST FILES list, the file MUST be placed in "needs_test", NOT "covered".

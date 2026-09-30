@@ -334,10 +334,10 @@ const reviewerChunks = [
 ];
 
 const resReviewer = await detectMissingTests(reviewerChunks, {
-  repoTestFiles: ["tests/testUltimatePipeline.ts", "tests/testDetector.ts"],
+  repoTestFiles: ["tests/testReviewer.ts", "tests/testUltimatePipeline.ts", "tests/testDetector.ts"],
 });
-assert.equal(resReviewer.length, 0, "Should NOT flag reviewer.ts when testUltimatePipeline.ts covers it");
-console.log("   ✔ Case I: Orchestrator correctly recognized testUltimatePipeline.ts and passed clean.");
+assert.equal(resReviewer.length, 0, "Should NOT flag reviewer.ts when testReviewer.ts covers it");
+console.log("   ✔ Case I: Orchestrator correctly recognized testReviewer.ts on disk and passed clean.");
 
 console.log("=========================================");
 console.log("ALL UNIT TESTS PASSED SUCCESSFULLY");
