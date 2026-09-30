@@ -148,10 +148,8 @@ const behavioralChunks = [
 const resBehavioral = await detectMissingTests(behavioralChunks, {
   checkFileExists: async (p) => p === "tests/testBilling.ts",
 });
-assert.equal(resBehavioral.length, 1, "Should flag behavioral change when test is untouched");
-assert.equal(resBehavioral[0]?.category, "MISSING_TEST");
-assert.ok(resBehavioral[0]?.message.includes("tests/testBilling.ts"));
-console.log("   ✔ Case C: Flagged behavioral change on untouched test file.");
+assert.equal(resBehavioral.length, 0, "Should NOT flag when test file already exists in repo");
+console.log("   ✔ Case C: Trusted existing tests/testBilling.ts on disk without false positive.");
 
 // Case D: Test exists in repo, untouched in PR, diff is pure variable rename
 const renameChunks = [
@@ -236,9 +234,8 @@ const repoMultiLayerChunks = [
 const resExistingIntegration = await detectMissingTests(repoMultiLayerChunks, {
   checkFileExists: async (p) => p === "tests/unit/notes.routes.test.ts",
 });
-assert.equal(resExistingIntegration.length, 1, "Should flag that existing integration test needs update");
-assert.ok(resExistingIntegration[0]?.message.includes("tests/unit/notes.routes.test.ts"));
-console.log("   ✔ Case F: Correctly pointed to existing tests/unit/notes.routes.test.ts.");
+assert.equal(resExistingIntegration.length, 0, "Should NOT flag when test file already exists in repo");
+console.log("   ✔ Case F: Trusted existing tests/unit/notes.routes.test.ts without false positive.");
 
 // 5. Testing extractTestTitlesFromDiff()
 console.log("5. Testing extractTestTitlesFromDiff()...");
@@ -246,12 +243,15 @@ const sampleDiff = `
 + it("archives a note", async () => {});
 + test('deletes note', () => {});
   describe("notes api", () => {});
++ console.log("7. Testing classifyPrFiles() with monorepo structure...");
++ // Case H: Testing classifyPrFiles() with monorepo structure
 `;
 const extracted = extractTestTitlesFromDiff(sampleDiff);
 assert.ok(extracted.includes("archives a note"));
 assert.ok(extracted.includes("deletes note"));
 assert.ok(extracted.includes("notes api"));
-console.log("   ✔ extractTestTitlesFromDiff() extracted all test titles.");
+assert.ok(extracted.some((t) => t.includes("Testing classifyPrFiles()")));
+console.log("   ✔ extractTestTitlesFromDiff() extracted all test titles, logs, and case comments.");
 
 // Case G: Unrelated test update in PR does not cover new function
 console.log("6. Testing semantic coverage check with unrelated test diff...");
@@ -307,6 +307,28 @@ assert.ok(ignoredFiles.includes("backend/src/db/pool.ts"), "pool.ts should be cl
 const needsTestFiles = routingResult!.needs_test.map((n) => n.file);
 assert.ok(needsTestFiles.includes("frontend/src/components/Header.tsx"), "Header.tsx should be in needs_test");
 console.log("   ✔ Case H: LLM File Router correctly classified monorepo files.");
+
+// 8. Testing Orchestrator with reviewer.ts + testUltimatePipeline.ts (untouched repo test)
+console.log("8. Testing Orchestrator with reviewer.ts and testUltimatePipeline.ts on disk...");
+const reviewerChunks = [
+  {
+    file: "src/engine/reviewer.ts",
+    rawDiff: `diff --git a/src/engine/reviewer.ts b/src/engine/reviewer.ts
+--- a/src/engine/reviewer.ts
++++ b/src/engine/reviewer.ts
+@@ -46,3 +46,8 @@
+   const ssrfComments = detectSsrfAndPrivateIps(activeChunks);
++  const repoTestFiles = options?.repoTestFiles;
++  const missingTestComments = await detectMissingTests(activeChunks, { repoTestFiles });
+`,
+  },
+];
+
+const resReviewer = await detectMissingTests(reviewerChunks, {
+  repoTestFiles: ["tests/testUltimatePipeline.ts", "tests/testDetector.ts"],
+});
+assert.equal(resReviewer.length, 0, "Should NOT flag reviewer.ts when testUltimatePipeline.ts covers it");
+console.log("   ✔ Case I: Orchestrator correctly recognized testUltimatePipeline.ts and passed clean.");
 
 console.log("=========================================");
 console.log("ALL UNIT TESTS PASSED SUCCESSFULLY");

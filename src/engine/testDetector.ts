@@ -140,20 +140,36 @@ async function verifyDiffNeedsTest(
 
 export function extractTestTitlesFromDiff(rawDiff: string): string[] {
   const titles: string[] = [];
-  const regex = /(?:it|test|describe)(?:\.only|\.skip)?\s*\(\s*['"`]([^'"`]+)['"`]/g;
-  const nonDeletedLines = rawDiff
+  const lines = rawDiff
     .split("\n")
     .filter((line) => !line.startsWith("-"))
-    .join("\n");
-  let match: RegExpExecArray | null;
+    .map((line) => (line.startsWith("+") ? line.slice(1) : line).trim());
 
-  while ((match = regex.exec(nonDeletedLines)) !== null) {
-    if (match[1]) {
-      titles.push(match[1]);
+  const stdRegex = /(?:it|test|describe)(?:\.only|\.skip)?\s*\(\s*['"`]([^'"`]+)['"`]/;
+  const logRegex = /console\.(?:log|info)\s*\(\s*['"`](.*?(?:test|case).*?)['"`]/i;
+  const commentRegex = /^\/\/\s*(?:(\d+[\.:\)]\s+test.*|case\s+[a-zA-Z0-9]+[:\.]?.*|test(?:ing|s)?\b.*))/i;
+
+  for (const line of lines) {
+    const stdMatch = line.match(stdRegex);
+    if (stdMatch?.[1]) {
+      titles.push(stdMatch[1].trim());
+      continue;
+    }
+
+    const logMatch = line.match(logRegex);
+    if (logMatch?.[1]) {
+      titles.push(logMatch[1].replace(/[✔\(\)]/g, "").trim());
+      continue;
+    }
+
+    const commentMatch = line.match(commentRegex);
+    if (commentMatch?.[1]) {
+      titles.push(commentMatch[1].trim());
+      continue;
     }
   }
 
-  return Array.from(new Set(titles));
+  return Array.from(new Set(titles.filter(Boolean)));
 }
 
 async function verifyTestCoversDiff(
@@ -290,6 +306,14 @@ ${repoTestFiles.length > 0 ? repoTestFiles.map((f) => `- ${f}`).join("\n") : "(N
   }
 }
 
+export interface ReviewSession {
+  testedFiles: Map<string, string>; // sourceFile -> testFile
+  untestedFiles: Array<{ file: string; suggested_test: string }>;
+  ignoredFiles: Array<{ file: string; reason: string }>;
+  impactResults: Map<string, { needsTest: boolean; reason: string }>;
+  flags: ReviewComment[];
+}
+
 export interface TestDetectorOptions {
   checkFileExists?: (filePath: string) => Promise<boolean>;
   repoTestFiles?: string[] | undefined;
@@ -297,14 +321,22 @@ export interface TestDetectorOptions {
 }
 
 /**
- * Scans PR diff chunks for missing unit tests or untested logic modifications.
+ * Orchestrates test detection and verification using the blackboard session pattern.
  */
-export async function detectMissingTests(
+export async function runTestOrchestrator(
   chunks: FileDiffChunk[],
   options?: TestDetectorOptions
 ): Promise<ReviewComment[]> {
   const fileChecker = options?.checkFileExists ?? (async (p: string) => fs.existsSync(p));
-  const comments: ReviewComment[] = [];
+
+  // Initialize session blackboard
+  const session: ReviewSession = {
+    testedFiles: new Map(),
+    untestedFiles: [],
+    ignoredFiles: [],
+    impactResults: new Map(),
+    flags: [],
+  };
 
   const isTestPath = (f: string) =>
     /(^|\/)(tests?|__tests__)\//i.test(f) || /\.(test|spec)\.[jt]sx?$/i.test(f);
@@ -336,18 +368,28 @@ export async function detectMissingTests(
     new Set([...prTestFiles, ...repoTestFiles])
   );
 
-  // Stage 1: LLM Architectural Router (handles monorepos, infra scripts, and cross-package slices)
+  // Sub-Agent / Tool: classifyPrFiles (populates blackboard)
   const routerResult = options?.useRouter !== false
     ? await classifyPrFiles(changedSourceFiles, availableTestFiles)
     : null;
 
   if (routerResult) {
-    // 1. Files needing tests
+    for (const item of routerResult.ignored) {
+      session.ignoredFiles.push(item);
+    }
+    for (const item of routerResult.covered) {
+      session.testedFiles.set(item.file, item.test_file);
+    }
     for (const item of routerResult.needs_test) {
+      session.untestedFiles.push(item);
+    }
+
+    // Orchestrator: Process untested files (flag immediately with suggested path)
+    for (const item of session.untestedFiles) {
       const chunk = chunks.find((c) => c.file === item.file);
       if (!chunk) continue;
       const firstLine = getFirstChangedLine(chunk.rawDiff);
-      comments.push({
+      session.flags.push({
         file: item.file,
         line: firstLine,
         category: "MISSING_TEST",
@@ -356,46 +398,43 @@ export async function detectMissingTests(
       });
     }
 
-    // 2. Covered files (verify behavioral change & semantic coverage)
-    for (const item of routerResult.covered) {
-      const chunk = chunks.find((c) => c.file === item.file);
+    // Orchestrator: Process covered files
+    for (const [file, testFile] of session.testedFiles.entries()) {
+      const chunk = chunks.find((c) => c.file === file);
       if (!chunk) continue;
 
-      const firstLine = getFirstChangedLine(chunk.rawDiff);
       const isBehavioral = await verifyDiffNeedsTest(chunk.rawDiff);
+      session.impactResults.set(file, isBehavioral);
+
       if (!isBehavioral.needsTest) {
         continue;
       }
 
       // Was the test file modified in this PR?
-      const testChunk = chunks.find((c) => c.file === item.test_file);
+      const testChunk = chunks.find((c) => c.file === testFile);
       if (testChunk) {
+        // Test was touched in PR: verify semantic coverage
         const coverage = await verifyTestCoversDiff(chunk.rawDiff, testChunk.rawDiff);
         if (!coverage.coversChanges) {
-          comments.push({
+          const firstLine = getFirstChangedLine(chunk.rawDiff);
+          session.flags.push({
             file: chunk.file,
             line: firstLine,
             category: "MISSING_TEST",
-            message: `Changes in \`${chunk.file}\` are not covered by modified tests in \`${item.test_file}\`. ${coverage.reason}`,
-            suggestion: `Add or update test cases in \`${item.test_file}\` to cover these changes.`,
+            message: `Changes in \`${chunk.file}\` are not covered by modified tests in \`${testFile}\`. ${coverage.reason}`,
+            suggestion: `Add or update test cases in \`${testFile}\` to cover these changes.`,
           });
         }
       } else {
-        // Test file exists in repo but was untouched in this PR
-        comments.push({
-          file: chunk.file,
-          line: firstLine,
-          category: "MISSING_TEST",
-          message: `Logic in \`${chunk.file}\` was modified without updating corresponding tests (\`${item.test_file}\`). ${isBehavioral.reason}`,
-          suggestion: `Add or update test cases in \`${item.test_file}\` to cover these changes.`,
-        });
+        // Test file already exists in repo and was untouched in this PR -> satisfied! No flag.
       }
     }
 
-    return comments;
+    return session.flags;
   }
 
   // Fallback: Deterministic candidate check (used when router is bypassed or fails)
+  const comments: ReviewComment[] = [];
   const touchedFiles = new Set(chunks.map((c) => c.file));
 
   for (const chunk of chunks) {
@@ -489,3 +528,5 @@ export async function detectMissingTests(
 
   return comments;
 }
+
+export const detectMissingTests = runTestOrchestrator;
