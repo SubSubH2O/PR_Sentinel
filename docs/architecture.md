@@ -39,12 +39,15 @@ Developer opens/updates PR on GitHub
                 ├── Step 3B: SSRF & Private IP Gate (ipDetector, <1ms in-memory)
                 │      └── Detect cloud metadata (169.254.x, google.internal), private subnets, & localhost
                 │
-                ├── Step 3C: Missing Test Gate (testDetector)
-                │      ├── Filter logic files (`isLogicFile`)
-                │      ├── Expand candidate test paths (`tests/`, `tests/unit/`, stems like `notes.*`)
-                │      ├── Check candidate paths via in-memory repo tree (`cachedRepoFiles.has`)
-                │      ├── If test untouched in PR, verify behavioral change with LLM micro-prompt
-                │      └── If test touched in PR, verify semantic coverage via test title extraction
+                ├── Step 3C: Missing Test Gate (Multi-Stage Agentic Router)
+                │      ├── Stage 1: LLM Architectural Router (`classifyPrFiles`)
+                │      │      ├── Classify changed source files vs available repo tests
+                │      │      ├── Ignore DB migrations, seeds, pools, server entrypoints, configs
+                │      │      ├── Map covered files to unit or cross-layer integration tests
+                │      │      └── Identify files needing tests with context-aware path suggestions
+                │      ├── Stage 2: Defense-in-Depth Code Sanitizers (validate real test paths)
+                │      ├── Stage 3A: Behavioral Verification (`verifyDiffNeedsTest`)
+                │      └── Stage 3B: Semantic Coverage Verification (`verifyTestCoversDiff`)
                 │
                 └── Step 3D: AI Semantic Review Gate (with Context Enrichment)
                        ├── Extract local relative imports & symbols (contextResolver)

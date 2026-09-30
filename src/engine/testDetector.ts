@@ -7,6 +7,8 @@ import {
   TEST_VERIFICATION_SCHEMA,
   TEST_COVERAGE_PROMPT,
   TEST_COVERAGE_SCHEMA,
+  FILE_ROUTER_PROMPT,
+  FILE_ROUTER_SCHEMA,
 } from "./testPrompts.js";
 import { callLlm } from "./llmClient.js";
 
@@ -22,7 +24,7 @@ export function isLogicFile(filePath: string): boolean {
     /(^|\/)(tests?|__tests__|mocks?|types?|interfaces?)\//i.test(normalized) ||
     /\.(test|spec|types?)\.[jt]sx?$/i.test(normalized) ||
     /(prompts?|schemas?)\.[jt]sx?$/i.test(normalized) ||
-    /(^|\/)(server|index|main|app)\.[jt]sx?$/i.test(normalized);
+    /(^|\/)(server|index|main|app|migrate|seed|seeds|pool|migrations?)(\.[a-zA-Z0-9]+)?$/i.test(normalized);
 
   return isCode && !isIgnored;
 }
@@ -198,8 +200,100 @@ async function verifyTestCoversDiff(
   }
 }
 
+export interface FileClassificationResult {
+  ignored: Array<{ file: string; reason: string }>;
+  covered: Array<{ file: string; test_file: string }>;
+  needs_test: Array<{ file: string; suggested_test: string }>;
+}
+
+/**
+ * Classifies changed files and maps logic to test relationships using the LLM File Router.
+ */
+export async function classifyPrFiles(
+  changedFiles: string[],
+  repoTestFiles: string[]
+): Promise<FileClassificationResult | null> {
+  if (changedFiles.length === 0) {
+    return { ignored: [], covered: [], needs_test: [] };
+  }
+
+  const prompt = `### CHANGED FILES IN PR:
+${changedFiles.map((f) => `- ${f}`).join("\n")}
+
+### AVAILABLE TEST FILES ACROSS REPOSITORY:
+${repoTestFiles.length > 0 ? repoTestFiles.map((f) => `- ${f}`).join("\n") : "(No existing test files found)"}`;
+
+  const content = await callLlm(
+    [
+      { role: "system", content: FILE_ROUTER_PROMPT },
+      { role: "user", content: prompt },
+    ],
+    {
+      schema: {
+        name: "file_router",
+        schema: FILE_ROUTER_SCHEMA,
+      },
+    }
+  );
+
+  if (!content) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(content) as FileClassificationResult;
+    // Defense-in-depth: Any test_file in "covered" must actually exist in repoTestFiles.
+    // If an LLM hallucinated a non-existent test file, move it to needs_test.
+    const availableSet = new Set(repoTestFiles);
+    const validCovered: Array<{ file: string; test_file: string }> = [];
+    const validNeedsTest: Array<{ file: string; suggested_test: string }> = [...(parsed.needs_test || [])];
+
+    for (const item of parsed.covered || []) {
+      if (availableSet.has(item.test_file)) {
+        validCovered.push(item);
+      } else {
+        validNeedsTest.push({
+          file: item.file,
+          suggested_test: item.test_file || `tests/test${path.basename(item.file)}`,
+        });
+      }
+    }
+
+    const changedSet = new Set(changedFiles);
+    for (const item of validNeedsTest) {
+      if (!changedSet.has(item.file)) {
+        const itemStem = (path.basename(item.file, path.extname(item.file)).replace(/^test/i, "").split(".")[0] || "").toLowerCase();
+        const match = changedFiles.find((cf) => {
+          const cfStem = (path.basename(cf, path.extname(cf)).split(".")[0] || "").toLowerCase();
+          return Boolean(cfStem && itemStem && cfStem === itemStem);
+        });
+        if (match) {
+          if (!item.suggested_test || item.suggested_test === match) {
+            item.suggested_test = item.file;
+          }
+          item.file = match;
+        } else if (changedFiles.length === 1 && changedFiles[0]) {
+          if (!item.suggested_test) item.suggested_test = item.file;
+          item.file = changedFiles[0];
+        }
+      }
+    }
+
+    return {
+      ignored: parsed.ignored || [],
+      covered: validCovered,
+      needs_test: validNeedsTest,
+    };
+  } catch (error) {
+    console.error("Failed to parse file router response:", error);
+    return null;
+  }
+}
+
 export interface TestDetectorOptions {
   checkFileExists?: (filePath: string) => Promise<boolean>;
+  repoTestFiles?: string[] | undefined;
+  useRouter?: boolean | undefined;
 }
 
 /**
@@ -212,7 +306,96 @@ export async function detectMissingTests(
   const fileChecker = options?.checkFileExists ?? (async (p: string) => fs.existsSync(p));
   const comments: ReviewComment[] = [];
 
-  // Set of all files touched in this PR diff
+  const isTestPath = (f: string) =>
+    /(^|\/)(tests?|__tests__)\//i.test(f) || /\.(test|spec)\.[jt]sx?$/i.test(f);
+
+  const prTestFiles = chunks.map((c) => c.file).filter(isTestPath);
+  const changedSourceFiles = chunks
+    .map((c) => c.file)
+    .filter((f) => !isTestPath(f) && isLogicFile(f));
+
+  if (changedSourceFiles.length === 0) {
+    return [];
+  }
+
+  let repoTestFiles = options?.repoTestFiles;
+  if (!repoTestFiles) {
+    const foundOnDisk = new Set<string>();
+    for (const file of changedSourceFiles) {
+      const candidates = getCandidateTestPaths(file);
+      for (const cand of candidates) {
+        if (await fileChecker(cand)) {
+          foundOnDisk.add(cand);
+        }
+      }
+    }
+    repoTestFiles = Array.from(foundOnDisk);
+  }
+
+  const availableTestFiles = Array.from(
+    new Set([...prTestFiles, ...repoTestFiles])
+  );
+
+  // Stage 1: LLM Architectural Router (handles monorepos, infra scripts, and cross-package slices)
+  const routerResult = options?.useRouter !== false
+    ? await classifyPrFiles(changedSourceFiles, availableTestFiles)
+    : null;
+
+  if (routerResult) {
+    // 1. Files needing tests
+    for (const item of routerResult.needs_test) {
+      const chunk = chunks.find((c) => c.file === item.file);
+      if (!chunk) continue;
+      const firstLine = getFirstChangedLine(chunk.rawDiff);
+      comments.push({
+        file: item.file,
+        line: firstLine,
+        category: "MISSING_TEST",
+        message: `No test file found for \`${item.file}\`. Logic files should have corresponding unit tests.`,
+        suggestion: `Create a unit test file at \`${item.suggested_test}\`.`,
+      });
+    }
+
+    // 2. Covered files (verify behavioral change & semantic coverage)
+    for (const item of routerResult.covered) {
+      const chunk = chunks.find((c) => c.file === item.file);
+      if (!chunk) continue;
+
+      const firstLine = getFirstChangedLine(chunk.rawDiff);
+      const isBehavioral = await verifyDiffNeedsTest(chunk.rawDiff);
+      if (!isBehavioral.needsTest) {
+        continue;
+      }
+
+      // Was the test file modified in this PR?
+      const testChunk = chunks.find((c) => c.file === item.test_file);
+      if (testChunk) {
+        const coverage = await verifyTestCoversDiff(chunk.rawDiff, testChunk.rawDiff);
+        if (!coverage.coversChanges) {
+          comments.push({
+            file: chunk.file,
+            line: firstLine,
+            category: "MISSING_TEST",
+            message: `Changes in \`${chunk.file}\` are not covered by modified tests in \`${item.test_file}\`. ${coverage.reason}`,
+            suggestion: `Add or update test cases in \`${item.test_file}\` to cover these changes.`,
+          });
+        }
+      } else {
+        // Test file exists in repo but was untouched in this PR
+        comments.push({
+          file: chunk.file,
+          line: firstLine,
+          category: "MISSING_TEST",
+          message: `Logic in \`${chunk.file}\` was modified without updating corresponding tests (\`${item.test_file}\`). ${isBehavioral.reason}`,
+          suggestion: `Add or update test cases in \`${item.test_file}\` to cover these changes.`,
+        });
+      }
+    }
+
+    return comments;
+  }
+
+  // Fallback: Deterministic candidate check (used when router is bypassed or fails)
   const touchedFiles = new Set(chunks.map((c) => c.file));
 
   for (const chunk of chunks) {

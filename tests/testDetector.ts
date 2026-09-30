@@ -4,6 +4,7 @@ import {
   getCandidateTestPaths,
   detectMissingTests,
   extractTestTitlesFromDiff,
+  classifyPrFiles,
 } from "../src/engine/testDetector.js";
 
 console.log("=========================================");
@@ -29,6 +30,9 @@ assert.equal(isLogicFile("README.md"), false, "Should exclude Markdown documenta
 assert.equal(isLogicFile("vite.config.ts"), false, "Should exclude build config file");
 assert.equal(isLogicFile("src/__tests__/app.ts"), false, "Should exclude __tests__ folder file");
 assert.equal(isLogicFile("tests/mocks/database.ts"), false, "Should exclude mock file");
+assert.equal(isLogicFile("backend/src/db/migrate.ts"), false, "Should exclude database migration file");
+assert.equal(isLogicFile("backend/src/db/pool.ts"), false, "Should exclude database pool file");
+assert.equal(isLogicFile("backend/src/db/seed.ts"), false, "Should exclude database seed file");
 
 console.log("   ✔ isLogicFile() passed all assertions.");
 
@@ -280,6 +284,29 @@ const resUnrelated = await detectMissingTests(unrelatedTestChunks, {
 assert.equal(resUnrelated.length, 1, "Should flag missing test coverage when test diff is unrelated");
 assert.ok(resUnrelated[0]?.message.includes("are not covered by modified tests"));
 console.log("   ✔ Case G: Caught unrelated test modification.");
+
+// 7. Testing classifyPrFiles() with monorepo structure
+console.log("7. Testing classifyPrFiles() with monorepo structure...");
+const monorepoChanged = [
+  "backend/src/db/migrate.ts",
+  "backend/src/db/pool.ts",
+  "frontend/src/components/Header.tsx",
+  "frontend/src/api/notesApi.ts",
+];
+const monorepoTests = [
+  "backend/tests/integration/notes.routes.test.ts",
+  "frontend/tests/unit/NoteList.test.tsx",
+];
+
+const routingResult = await classifyPrFiles(monorepoChanged, monorepoTests);
+assert.ok(routingResult !== null, "Routing result should not be null");
+const ignoredFiles = routingResult!.ignored.map((i) => i.file);
+assert.ok(ignoredFiles.includes("backend/src/db/migrate.ts"), "migrate.ts should be classified as ignored");
+assert.ok(ignoredFiles.includes("backend/src/db/pool.ts"), "pool.ts should be classified as ignored");
+
+const needsTestFiles = routingResult!.needs_test.map((n) => n.file);
+assert.ok(needsTestFiles.includes("frontend/src/components/Header.tsx"), "Header.tsx should be in needs_test");
+console.log("   ✔ Case H: LLM File Router correctly classified monorepo files.");
 
 console.log("=========================================");
 console.log("ALL UNIT TESTS PASSED SUCCESSFULLY");

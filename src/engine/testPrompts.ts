@@ -29,28 +29,110 @@ export const TEST_VERIFICATION_SCHEMA = {
   required: ["needs_test", "reason"]
 };
 
-export const TEST_COVERAGE_PROMPT = `You are a strict Code Quality Engine analyzing a source code git diff alongside test updates from the same pull request.
+export const TEST_COVERAGE_PROMPT = `You are a Code Quality Engine analyzing a source code git diff alongside test updates from the same pull request.
 
-Evaluate whether the test updates introduce or modify test coverage specifically for the behavioral changes in the code diff.
+Evaluate whether the test updates introduce or modify test coverage for the behavioral changes in the code diff.
 
 Rules:
-1. Return covers_changes: true ONLY if the test updates specifically target and exercise the new or modified functions/behavior in the code diff (directly via unit test, or indirectly via API/route integration tests).
-2. Return covers_changes: false if the test updates only test different functions or features (e.g. code modifies "archive" but test only covers "create" or "delete").
-3. Return covers_changes: false if the test updates only make cosmetic edits, typo fixes, or unrelated modifications.
+1. Return covers_changes: true if the test updates target the relevant feature or logic in the code diff (directly via unit test, or indirectly via API/route integration tests, e.g. tests for "gets notes" covers getNotes repository/service logic).
+2. Return covers_changes: false if the test updates only test completely different features (e.g. code modifies "archive" but test only covers "create" or "delete").
+3. Return covers_changes: false if the test updates only make cosmetic edits or unrelated modifications.
 4. Provide a concise 1-sentence reason explaining your evaluation.
 `;
 
 export const TEST_COVERAGE_SCHEMA = {
   type: "object",
   properties: {
-    covers_changes: {
-      type: "boolean",
-      description: "true if test diff or test cases cover the code diff; false if unrelated"
-    },
     reason: {
       type: "string",
-      description: "Concise 1-sentence explanation of why the test covers or does not cover the changes"
+      description: "Analyze what functions or features changed, and whether the test covers that feature"
+    },
+    covers_changes: {
+      type: "boolean",
+      description: "true if test diff or test cases cover the modified feature or logic; false if tests are for completely different features"
     }
   },
-  required: ["covers_changes", "reason"]
+  required: ["reason", "covers_changes"]
+};
+
+export const FILE_ROUTER_PROMPT = `You are a strict Architectural File Router analyzing changed files in a pull request against available test files across the repository.
+
+Task:
+Categorize each changed non-test file into EXACTLY ONE of three buckets (ignored, covered, or needs_test). Each file must appear only once.
+
+1. "ignored": Files that do NOT require unit tests:
+   - Database migrations, seeds, seeders, or database connection pool setup (e.g. migrate.ts, seed.ts, pool.ts)
+   - Configuration files, build configs, dotfiles, docker files
+   - Server entrypoints (server.ts, index.ts, app.ts, main.ts)
+   - Type definitions (.d.ts), interfaces, schemas, prompt definitions
+   - Markdown, documentation, JSON data
+   NOTE: Do NOT ignore frontend components (Header.tsx) or business logic/API files.
+
+2. "covered": Business logic or UI files that have a matching test file in the AVAILABLE TEST FILES list:
+   - CRITICAL: "test_file" MUST BE ONE OF THE EXACT PATHS LISTED IN "AVAILABLE TEST FILES ACROSS REPOSITORY".
+   - NEVER invent or make up a test file path that is not in the AVAILABLE TEST FILES list.
+   - Recognize integration tests (e.g. backend/tests/integration/notes.routes.test.ts covers notes routes/controllers/repositories/API).
+
+3. "needs_test": Business logic, utilities, services, or UI components that have NO matching test file in the AVAILABLE TEST FILES list:
+   - If no matching test file exists in the AVAILABLE TEST FILES list, the file MUST be placed in "needs_test", NOT "covered".
+   - Set "suggested_test" to a realistic path following the project's folder conventions (e.g. for frontend/src/components/Header.tsx, suggest frontend/tests/unit/Header.test.tsx).
+
+CRITICAL RULE FOR ALL OUTPUTS:
+- In ALL lists (ignored, covered, needs_test), the "file" field MUST be the EXACT path of the changed file from CHANGED FILES IN PR (e.g. "src/services/billing.ts").
+- NEVER put a test path into the "file" field. Test paths only belong in "test_file" or "suggested_test".
+`;
+
+export const FILE_ROUTER_SCHEMA = {
+  type: "object",
+  properties: {
+    ignored: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          file: {
+            type: "string",
+            description: "The exact changed file path from CHANGED FILES IN PR"
+          },
+          reason: { type: "string" }
+        },
+        required: ["file", "reason"]
+      }
+    },
+    covered: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          file: {
+            type: "string",
+            description: "The exact changed file path from CHANGED FILES IN PR"
+          },
+          test_file: {
+            type: "string",
+            description: "The matching test file path from AVAILABLE TEST FILES"
+          }
+        },
+        required: ["file", "test_file"]
+      }
+    },
+    needs_test: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          file: {
+            type: "string",
+            description: "The exact changed file path from CHANGED FILES IN PR that lacks test coverage"
+          },
+          suggested_test: {
+            type: "string",
+            description: "The suggested path where the test file should be created"
+          }
+        },
+        required: ["file", "suggested_test"]
+      }
+    }
+  },
+  required: ["ignored", "covered", "needs_test"]
 };

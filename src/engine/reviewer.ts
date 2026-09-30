@@ -46,12 +46,31 @@ export async function reviewDiff(diff: string, options?: ReviewOptions): Promise
   // 3. FAIL-FAST GATE: Detect hardcoded SSRF / Private IPs (<1ms in-memory)
   const ssrfComments = detectSsrfAndPrivateIps(activeChunks);
 
+  // Pre-fetch repo files for test routing and context enrichment
+  let repoFiles: Set<string> | null = null;
+  let repoTestFiles: string[] | undefined = options?.repoTestFiles;
+
+  if (options?.getRepoFiles) {
+    try {
+      repoFiles = await options.getRepoFiles();
+      if (!repoTestFiles && repoFiles) {
+        repoTestFiles = Array.from(repoFiles).filter((f) =>
+          /(^|\/)(tests?|__tests__)\//i.test(f) || /\.(test|spec)\.[jt]sx?$/i.test(f)
+        );
+      }
+    } catch (err: any) {
+      console.error("Failed to fetch repo files:", err.message);
+    }
+  }
+
   // 4. MISSING TEST GATE: Check for missing test files or untested logic changes
-  const missingTestComments = await detectMissingTests(activeChunks, options);
+  const missingTestComments = await detectMissingTests(activeChunks, {
+    ...options,
+    repoTestFiles,
+  });
 
   // 5. AI REVIEW GATE: Review each code file individually with clean context
   const allComments: ReviewComment[] = [];
-  let repoFiles: Set<string> | null = null;
   const maxContextFiles = options?.maxContextFiles ?? 5;
 
   for (const chunk of activeChunks) {

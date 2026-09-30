@@ -27,3 +27,10 @@ Without a system prompt, models often feel forced to use tools even for unrelate
   1. Extract the primary domain stem (`notes` from `notes.repository.ts`).
   2. Search standard test subdirectories (`tests/`, `tests/unit/`, `tests/integration/`) for stem variations (`${stem}.routes.test.ts`, `${stem}.test.ts`).
   3. When checking PR diffs, allow any touched test matching the domain stem to satisfy coverage.
+
+## 7. Multi-Stage Agentic Routing vs. Brittle Regex Heuristics
+* **Problem**: In monorepos (e.g. `frontend/`, `backend/`), hardcoded regex paths fail to distinguish business logic from database infrastructure scripts (`migrate.ts`, `pool.ts`, `seed.ts`), and cannot guess whether tests live in `frontend/tests/unit/` or `backend/tests/integration/`.
+* **Solution**:
+  1. **Stage 1 (LLM Router)**: Pass the list of changed source files and existing repo test files to an architectural LLM call. The model natively categorizes files into `ignored`, `covered`, and `needs_test`.
+  2. **Schema Chain-of-Thought**: In coverage schemas, put the `reason` string property *before* the boolean `covers_changes` property. Because token generation is autoregressive, forcing the model to output its analysis first prevents 3B models from prematurely declaring `covers_changes: true`.
+  3. **Defense-in-Depth Sanitizers**: Never trust model outputs blindly. Verify that any `test_file` in `covered` actually exists in the available test set. If an LLM hallucinates a non-existent test, programmatically demote the file to `needs_test`.

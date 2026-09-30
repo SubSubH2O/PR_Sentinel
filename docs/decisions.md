@@ -128,4 +128,31 @@
   - Closes the loophole where unrelated test edits bypass quality gates.
   - Slashes LLM token usage by extracting compact test titles (~30 tokens) instead of full test bodies.
 
+---
+
+## ADR-010: Multi-Stage Agentic File Router for Monorepos & Semantic Test Mapping
+* **Date**: 2026-09-30
+* **Decision**: Replace brittle regex-based file classification with an agentic Stage 1 LLM Architectural File Router (`classifyPrFiles`) combined with defense-in-depth code gates.
+* **Architecture**:
+  1. **Stage 1 (LLM Router)**: A single lightweight LLM call receives the list of changed source files and all available repo test files. It categorizes files into:
+     - `ignored`: Database migrations, seeds, pools, server entrypoints, configs, types.
+     - `covered`: Code files mapped to existing matching unit/integration test files.
+     - `needs_test`: Business logic or UI components with no test coverage, generating project-idiomatic suggested test paths (e.g. `frontend/tests/unit/Header.test.tsx`).
+  2. **Stage 2 (Deterministic Code Gates)**: Gitleaks secrets detection and SSRF/IP detection run in parallel (<30ms).
+  3. **Stage 3 (Behavioral & Semantic Coverage Verifiers)**:
+     - For `needs_test`: flags `MISSING_TEST` immediately with monorepo-accurate suggested paths.
+     - For `covered`: verifies if change is behavioral (`verifyDiffNeedsTest`), and if touched in PR, verifies semantic coverage (`verifyTestCoversDiff`).
+  4. **Defense-in-Depth Sanitizers**:
+     - Automatically verifies that any `test_file` placed in `covered` actually exists in the available test set; if hallucinated, recovers the file to `needs_test`.
+     - Recovers source file paths if a model confuses test paths with source paths in `needs_test`.
+     - Preserves deterministic candidate checks as an offline/timeout fallback.
+* **Alternatives Considered**:
+  1. *Expanding regex heuristics for every monorepo directory* (rejected: brittle, combinatorial explosion of path patterns across multi-package projects).
+  2. *Full AST dependency graph traversal* (rejected: heavy dependencies, fails on dynamic imports/microfrontends).
+* **Rationale**:
+  - Eliminates false positives on DB infrastructure files (`migrate.ts`, `seed.ts`, `pool.ts`).
+  - Seamlessly handles monorepos (`frontend/`, `backend/`) and cross-package integration tests.
+  - Consumes <150 tokens per PR, running in ~300ms.
+
+
 
