@@ -258,13 +258,25 @@ ${repoTestFiles.length > 0 ? repoTestFiles.map((f) => `- ${f}`).join("\n") : "(N
 
   try {
     const parsed = JSON.parse(content) as FileClassificationResult;
-    // Defense-in-depth: Any test_file in "covered" must actually exist in repoTestFiles.
-    // If an LLM hallucinated a non-existent test file, move it to needs_test.
     const availableSet = new Set(repoTestFiles);
+    const changedSet = new Set(changedFiles);
+
     const validCovered: Array<{ file: string; test_file: string }> = [];
     const validNeedsTest: Array<{ file: string; suggested_test: string }> = [...(parsed.needs_test || [])];
 
+    // 1. Recover file path in covered if model put test file in item.file
     for (const item of parsed.covered || []) {
+      if (!changedSet.has(item.file)) {
+        const itemStem = (path.basename(item.file, path.extname(item.file)).replace(/^test/i, "").split(".")[0] || "").toLowerCase();
+        const match = changedFiles.find((cf) => {
+          const cfStem = (path.basename(cf, path.extname(cf)).replace(/^test/i, "").split(".")[0] || "").toLowerCase();
+          return Boolean(cfStem && itemStem && cfStem === itemStem);
+        });
+        if (match) {
+          item.file = match;
+        }
+      }
+
       if (availableSet.has(item.test_file)) {
         validCovered.push(item);
       } else {
@@ -275,12 +287,12 @@ ${repoTestFiles.length > 0 ? repoTestFiles.map((f) => `- ${f}`).join("\n") : "(N
       }
     }
 
-    const changedSet = new Set(changedFiles);
+    // 2. Recover file path in needs_test
     for (const item of validNeedsTest) {
       if (!changedSet.has(item.file)) {
         const itemStem = (path.basename(item.file, path.extname(item.file)).replace(/^test/i, "").split(".")[0] || "").toLowerCase();
         const match = changedFiles.find((cf) => {
-          const cfStem = (path.basename(cf, path.extname(cf)).split(".")[0] || "").toLowerCase();
+          const cfStem = (path.basename(cf, path.extname(cf)).replace(/^test/i, "").split(".")[0] || "").toLowerCase();
           return Boolean(cfStem && itemStem && cfStem === itemStem);
         });
         if (match) {
@@ -295,10 +307,39 @@ ${repoTestFiles.length > 0 ? repoTestFiles.map((f) => `- ${f}`).join("\n") : "(N
       }
     }
 
+    // 3. Defense-in-depth: If item in needs_test actually has a matching test file in availableSet, promote to covered!
+    const finalNeedsTest: Array<{ file: string; suggested_test: string }> = [];
+    for (const item of validNeedsTest) {
+      if (item.suggested_test && availableSet.has(item.suggested_test)) {
+        validCovered.push({
+          file: item.file,
+          test_file: item.suggested_test,
+        });
+      } else {
+        const candidates = getCandidateTestPaths(item.file);
+        const existingCandidate = candidates.find((c) => availableSet.has(c));
+        if (existingCandidate) {
+          validCovered.push({
+            file: item.file,
+            test_file: existingCandidate,
+          });
+        } else {
+          finalNeedsTest.push(item);
+        }
+      }
+    }
+
+    // Deduplicate across buckets so each changed file is in exactly one bucket
+    const coveredSet = new Set(validCovered.map((c) => c.file));
+    const dedupedNeedsTest = finalNeedsTest.filter((n) => !coveredSet.has(n.file));
+    const dedupedIgnored = (parsed.ignored || []).filter(
+      (i) => !coveredSet.has(i.file) && !dedupedNeedsTest.some((n) => n.file === i.file)
+    );
+
     return {
-      ignored: parsed.ignored || [],
+      ignored: dedupedIgnored,
       covered: validCovered,
-      needs_test: validNeedsTest,
+      needs_test: dedupedNeedsTest,
     };
   } catch (error) {
     console.error("Failed to parse file router response:", error);
