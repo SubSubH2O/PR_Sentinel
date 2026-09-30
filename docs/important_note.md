@@ -20,3 +20,10 @@ Without a system prompt, models often feel forced to use tools even for unrelate
   1. Wrap the schema in a root object (`type: "object"`).
   2. Put a `summary` string and `has_violations: boolean` field *before* the `comments` array. Autoregressive token generation forces the model to evaluate the code first (Schema Chain-of-Thought).
   3. Use `temperature: 0` for deterministic, reproducible code review.
+
+## 6. Test Discovery: 1:1 Unit Matching vs. Multi-Layer Slices
+* **Problem**: In real codebases, teams frequently write integration tests (e.g. `notes.routes.test.ts` in `tests/unit/`) that test routes, controllers, and repositories together. A naive test gate looking only for `tests/test<Filename>.ts` or `src/<Filename>.test.ts` fails to find coverage, generating false-positive "missing test" alerts for `notes.repository.ts`.
+* **Solution**:
+  1. Extract the primary domain stem (`notes` from `notes.repository.ts`).
+  2. Search standard test subdirectories (`tests/`, `tests/unit/`, `tests/integration/`) for stem variations (`${stem}.routes.test.ts`, `${stem}.test.ts`).
+  3. When checking PR diffs, allow any touched test matching the domain stem to satisfy coverage.

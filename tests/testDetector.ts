@@ -1,5 +1,10 @@
 import assert from "node:assert";
-import { isLogicFile, getCandidateTestPaths, detectMissingTests } from "../src/engine/testDetector.js";
+import {
+  isLogicFile,
+  getCandidateTestPaths,
+  detectMissingTests,
+  extractTestTitlesFromDiff,
+} from "../src/engine/testDetector.js";
 
 console.log("=========================================");
 console.log("RUNNING TEST DETECTOR UNIT TESTS");
@@ -164,7 +169,117 @@ const resRename = await detectMissingTests(renameChunks, {
   checkFileExists: async (p) => p === "tests/testBilling.ts",
 });
 assert.equal(resRename.length, 0, "Should NOT flag pure variable rename");
-console.log("   ✔ Case D: Ignored pure variable rename.");
+// Case E: Multi-layer integration test matching (e.g. tests/unit/notes.routes.test.ts covers src/repositories/notes.repository.ts)
+console.log("4. Testing multi-layer integration test detection (notes.repository.ts -> tests/unit/notes.routes.test.ts)...");
+const notesCandidates = getCandidateTestPaths("src/repositories/notes.repository.ts");
+assert.ok(
+  notesCandidates.includes("tests/unit/notes.routes.test.ts"),
+  "Should include tests/unit/notes.routes.test.ts as candidate for notes.repository.ts"
+);
+assert.ok(
+  notesCandidates.includes("tests/unit/notes.repository.test.ts"),
+  "Should include tests/unit/notes.repository.test.ts"
+);
+assert.ok(
+  notesCandidates.includes("tests/integration/notes.routes.test.ts"),
+  "Should include tests/integration/notes.routes.test.ts"
+);
+
+// PR modifies notes.repository.ts and updates tests/unit/notes.routes.test.ts
+const multiLayerPRChunks = [
+  {
+    file: "src/repositories/notes.repository.ts",
+    rawDiff: `diff --git a/src/repositories/notes.repository.ts b/src/repositories/notes.repository.ts
+--- a/src/repositories/notes.repository.ts
++++ b/src/repositories/notes.repository.ts
+@@ -1,3 +1,4 @@
+ export function getNotes() {
++  return db.query();
+ }`,
+  },
+  {
+    file: "tests/unit/notes.routes.test.ts",
+    rawDiff: `diff --git a/tests/unit/notes.routes.test.ts b/tests/unit/notes.routes.test.ts
+--- a/tests/unit/notes.routes.test.ts
++++ b/tests/unit/notes.routes.test.ts
+@@ -1,3 +1,5 @@
++it('gets notes end to end', () => {
++});`,
+  },
+];
+
+const resMultiLayer = await detectMissingTests(multiLayerPRChunks, {
+  checkFileExists: async () => false,
+});
+assert.equal(resMultiLayer.length, 0, "Should NOT flag missing tests when covered by tests/unit/notes.routes.test.ts");
+console.log("   ✔ Case E: Multi-layer PR passed clean.");
+
+// Untouched in PR, but exists on disk at tests/unit/notes.routes.test.ts
+const repoMultiLayerChunks = [
+  {
+    file: "src/repositories/notes.repository.ts",
+    rawDiff: `diff --git a/src/repositories/notes.repository.ts b/src/repositories/notes.repository.ts
+--- a/src/repositories/notes.repository.ts
++++ b/src/repositories/notes.repository.ts
+@@ -1,3 +1,6 @@
+ export function getNotes() {
++  if (isAdmin) return [];
+   return db.query();
+ }`,
+  },
+];
+
+const resExistingIntegration = await detectMissingTests(repoMultiLayerChunks, {
+  checkFileExists: async (p) => p === "tests/unit/notes.routes.test.ts",
+});
+assert.equal(resExistingIntegration.length, 1, "Should flag that existing integration test needs update");
+assert.ok(resExistingIntegration[0]?.message.includes("tests/unit/notes.routes.test.ts"));
+console.log("   ✔ Case F: Correctly pointed to existing tests/unit/notes.routes.test.ts.");
+
+// 5. Testing extractTestTitlesFromDiff()
+console.log("5. Testing extractTestTitlesFromDiff()...");
+const sampleDiff = `
++ it("archives a note", async () => {});
++ test('deletes note', () => {});
+  describe("notes api", () => {});
+`;
+const extracted = extractTestTitlesFromDiff(sampleDiff);
+assert.ok(extracted.includes("archives a note"));
+assert.ok(extracted.includes("deletes note"));
+assert.ok(extracted.includes("notes api"));
+console.log("   ✔ extractTestTitlesFromDiff() extracted all test titles.");
+
+// Case G: Unrelated test update in PR does not cover new function
+console.log("6. Testing semantic coverage check with unrelated test diff...");
+const unrelatedTestChunks = [
+  {
+    file: "src/repositories/notes.repository.ts",
+    rawDiff: `diff --git a/src/repositories/notes.repository.ts b/src/repositories/notes.repository.ts
+--- a/src/repositories/notes.repository.ts
++++ b/src/repositories/notes.repository.ts
+@@ -1,3 +1,6 @@
++export function archiveNote(id: string) {
++  return db.update({ archived: true });
++}`,
+  },
+  {
+    file: "tests/unit/notes.routes.test.ts",
+    rawDiff: `diff --git a/tests/unit/notes.routes.test.ts b/tests/unit/notes.routes.test.ts
+--- a/tests/unit/notes.routes.test.ts
++++ b/tests/unit/notes.routes.test.ts
+@@ -1,3 +1,4 @@
+-it('creates a note with valid title', () => {
++it('creates a note with valid title and author', () => {
+ });`,
+  },
+];
+
+const resUnrelated = await detectMissingTests(unrelatedTestChunks, {
+  checkFileExists: async () => false,
+});
+assert.equal(resUnrelated.length, 1, "Should flag missing test coverage when test diff is unrelated");
+assert.ok(resUnrelated[0]?.message.includes("are not covered by modified tests"));
+console.log("   ✔ Case G: Caught unrelated test modification.");
 
 console.log("=========================================");
 console.log("ALL UNIT TESTS PASSED SUCCESSFULLY");

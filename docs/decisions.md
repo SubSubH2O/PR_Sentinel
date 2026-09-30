@@ -98,4 +98,34 @@
   - Allows self-hosters to switch between local execution (`http://localhost:11434/v1`) and cloud APIs (`https://api.openai.com/v1`, Google Gemini) simply by modifying environment variables (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) with 0 code changes.
   - Deduplicates raw `fetch` error handling across the reviewer and test detector engines.
 
+---
+
+## ADR-008: Multi-Layer & Integration Test Matching via Domain Stem Expansion
+* **Date**: 2026-09-30
+* **Decision**: Expand the Missing Test Gate (`testDetector.ts`) from strict 1:1 filename matching to support domain stems and standard test subdirectories (`tests/unit/`, `tests/integration/`, `tests/e2e/`).
+* **Alternatives Considered**:
+  1. *Prompt LLM with entire repository file tree* (rejected: high latency, token bloat on large codebases, non-deterministic).
+  2. *AST import graph tracing* (rejected: heavy dependency graph parsing, brittle across mock layers and dynamic imports).
+  3. *Strict 1:1 unit test enforcement only* (rejected: violates modern practices where integration tests e.g. `notes.routes.test.ts` test routes, controllers, and repositories together).
+* **Rationale**:
+  - Deterministically extracts the domain stem (e.g. `notes` from `notes.repository.ts`).
+  - Automatically matches compound test filenames (e.g. `tests/unit/notes.routes.test.ts`) both when modified in PR diffs and when existing on disk in `tests/`, `tests/unit/`, or `tests/integration/`.
+  - Preserves the Fail-Fast static check: in-memory string matching takes <1ms without LLM overhead.
+
+---
+
+## ADR-009: Semantic Test Coverage Verification via Title Extraction & Targeted LLM Prompting
+* **Date**: 2026-09-30
+* **Decision**: Add a semantic coverage verification stage to the Missing Test Gate when test files are modified in a PR:
+  1. **Behavioral Filter**: Check if the code diff is behavioral vs cosmetic; bypass if cosmetic.
+  2. **Token-Efficient Title Extractor**: Parse `it(...)`, `test(...)`, and `describe(...)` titles from non-deleted diff lines, falling back to cleaned diff hunks if none found.
+  3. **Strict Coverage Verification**: Prompt the LLM with `TEST_COVERAGE_SCHEMA` to verify whether the test updates specifically target and exercise the modified code, rejecting PRs where touched tests are unrelated to the code changes.
+  4. **In-Memory GitHub Tree Cache**: Replace sequential per-candidate `octokit.rest.repos.getContent` checks with single `git.getTree` in-memory `Set.has()`, reducing API network requests from $O(N)$ to 0.
+* **Alternatives Considered**:
+  1. *Blind acceptance of any touched test matching the domain stem* (rejected: developers could modify unrelated test lines or comments to bypass test gates).
+  2. *Passing full raw test files to LLM* (rejected: token-heavy and expensive for large test files).
+* **Rationale**:
+  - Closes the loophole where unrelated test edits bypass quality gates.
+  - Slashes LLM token usage by extracting compact test titles (~30 tokens) instead of full test bodies.
+
 
