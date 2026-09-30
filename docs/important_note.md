@@ -27,3 +27,20 @@ Without a system prompt, models often feel forced to use tools even for unrelate
   1. Extract the primary domain stem (`notes` from `notes.repository.ts`).
   2. Search standard test subdirectories (`tests/`, `tests/unit/`, `tests/integration/`) for stem variations (`${stem}.routes.test.ts`, `${stem}.test.ts`).
   3. When checking PR diffs, allow any touched test matching the domain stem to satisfy coverage.
+
+## 7. Multi-Stage Agentic Routing vs. Brittle Regex Heuristics
+* **Problem**: In monorepos (e.g. `frontend/`, `backend/`), hardcoded regex paths fail to distinguish business logic from database infrastructure scripts (`migrate.ts`, `pool.ts`, `seed.ts`), and cannot guess whether tests live in `frontend/tests/unit/` or `backend/tests/integration/`.
+* **Solution**:
+  1. **Stage 1 (LLM Router)**: Pass the list of changed source files and existing repo test files to an architectural LLM call. The model natively categorizes files into `ignored`, `covered`, and `needs_test`.
+  2. **Schema Chain-of-Thought**: In coverage schemas, put the `reason` string property *before* the boolean `covers_changes` property. Because token generation is autoregressive, forcing the model to output its analysis first prevents 3B models from prematurely declaring `covers_changes: true`.
+  3. **Defense-in-Depth Sanitizers**: Never trust model outputs blindly. Verify that any `test_file` in `covered` actually exists in the available test set. If an LLM hallucinates a non-existent test, programmatically demote the file to `needs_test`.
+
+## 8. Blackboard Pattern & Trusting Existing Repository Tests
+* **Problem**: In rigid linear pipelines, modifying a core orchestrator or utility file (e.g. `reviewer.ts`) triggers false-positive "missing test" alerts even when omnibus/integration tests (e.g. `testUltimatePipeline.ts`) already cover it on disk. Furthermore, custom test scripts (using `console.log` and raw assertions instead of `it()` blocks) lose their test titles when comments are stripped, causing false-negative coverage checks.
+* **Solution**:
+  1. **Blackboard State (`ReviewSession`)**: Store `testedFiles`, `untestedFiles`, `impactResults`, and `flags` in a shared session state. Sub-agents run only when needed and write to this shared state.
+  2. **Trust Existing Tests**: If a test file exists on disk and is untouched in the PR, trust that the existing test suite covers the change (zero false positives on refactors and plumbing).
+  3. **Multi-Format Title Extractor**: Extract `it()`, `test()`, `describe()`, `console.log("... Testing ...")`, and `// Case ...` comments from raw diffs before passing to the coverage auditor.
+  4. **Trust 1:1 Dedicated Test Updates**: When a PR modifies both `src/engine/testDetector.ts` and `tests/testDetector.ts`, their stems match 1:1. Asking a 3B LLM to compare 500-line diffs across 16,000 characters causes context degradation and false rejections. Checking dedicated test equality deterministically (`isDedicatedTestFile`) satisfies coverage without LLM flakiness.
+
+

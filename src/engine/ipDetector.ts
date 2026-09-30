@@ -36,8 +36,8 @@ export function shouldScanForSsrf(filePath: string): boolean {
     return false;
   }
 
-  // Skip rule engine definitions / detectors / prompts / schemas to avoid flagging rules
-  if (/(ipDetector|testDetector|prompts?|schemas?)\.[jt]sx?$/i.test(normalized)) {
+  // Skip rule engine definitions / detectors / prompts / schemas / constants to avoid flagging rule strings
+  if (/(rules?|detectors?|prompts?|schemas?|constants?)\.[jt]sx?$/i.test(normalized)) {
     return false;
   }
 

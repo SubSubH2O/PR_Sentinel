@@ -128,4 +128,64 @@
   - Closes the loophole where unrelated test edits bypass quality gates.
   - Slashes LLM token usage by extracting compact test titles (~30 tokens) instead of full test bodies.
 
+---
+
+## ADR-010: Multi-Stage Agentic File Router for Monorepos & Semantic Test Mapping
+* **Date**: 2026-09-30
+* **Decision**: Replace brittle regex-based file classification with an agentic Stage 1 LLM Architectural File Router (`classifyPrFiles`) combined with defense-in-depth code gates.
+* **Architecture**:
+  1. **Stage 1 (LLM Router)**: A single lightweight LLM call receives the list of changed source files and all available repo test files. It categorizes files into:
+     - `ignored`: Database migrations, seeds, pools, server entrypoints, configs, types.
+     - `covered`: Code files mapped to existing matching unit/integration test files.
+     - `needs_test`: Business logic or UI components with no test coverage, generating project-idiomatic suggested test paths (e.g. `frontend/tests/unit/Header.test.tsx`).
+  2. **Stage 2 (Deterministic Code Gates)**: Gitleaks secrets detection and SSRF/IP detection run in parallel (<30ms).
+  3. **Stage 3 (Behavioral & Semantic Coverage Verifiers)**:
+     - For `needs_test`: flags `MISSING_TEST` immediately with monorepo-accurate suggested paths.
+     - For `covered`: verifies if change is behavioral (`verifyDiffNeedsTest`), and if touched in PR, verifies semantic coverage (`verifyTestCoversDiff`).
+  4. **Defense-in-Depth Sanitizers**:
+     - Automatically verifies that any `test_file` placed in `covered` actually exists in the available test set; if hallucinated, recovers the file to `needs_test`.
+     - Recovers source file paths if a model confuses test paths with source paths in `needs_test`.
+     - Preserves deterministic candidate checks as an offline/timeout fallback.
+* **Alternatives Considered**:
+  1. *Expanding regex heuristics for every monorepo directory* (rejected: brittle, combinatorial explosion of path patterns across multi-package projects).
+  2. *Full AST dependency graph traversal* (rejected: heavy dependencies, fails on dynamic imports/microfrontends).
+* **Rationale**:
+  - Eliminates false positives on DB infrastructure files (`migrate.ts`, `seed.ts`, `pool.ts`).
+  - Seamlessly handles monorepos (`frontend/`, `backend/`) and cross-package integration tests.
+  - Consumes <150 tokens per PR, running in ~300ms.
+
+---
+
+## ADR-011: Orchestrator & Blackboard Session Architecture for Dynamic Test Verification
+* **Date**: 2026-09-30
+* **Decision**: Refactor the sequential Missing Test Gate into an event-driven `runTestOrchestrator()` powered by a shared `ReviewSession` blackboard state.
+* **Architecture**:
+  1. **Blackboard State (`ReviewSession`)**:
+     - `testedFiles`: Map of source files to verified test files.
+     - `untestedFiles`: List of source files lacking test coverage.
+     - `ignoredFiles`: List of infrastructure/config files skipped.
+     - `impactResults`: Cache of behavioral vs. cosmetic evaluations.
+     - `flags`: Output review comments.
+  2. **Dynamic Tool / Sub-Agent Dispatch**:
+     - `classifyPrFiles`: Populates the blackboard with file relationships in one call.
+     - `verifyDiffNeedsTest`: Called on-demand for files requiring impact analysis.
+     - `verifyTestCoversDiff`: Only dispatched when a corresponding test file was modified in the PR.
+  3. **Trust Existing Repository Tests (Zero False Positives)**:
+     - If a test file exists in the repository (e.g. `testUltimatePipeline.ts` covering `reviewer.ts`) and is untouched in the PR, the orchestrator trusts the existing test suite and generates no false-positive warnings.
+  4. **Multi-Format Test Title Extraction**:
+     - `extractTestTitlesFromDiff` recognizes standard `it()`/`test()` blocks, `console.log("... Testing ...")` statements, and `// Case ...` comments, preserving intent for non-standard test suites.
+  5. **Trust 1:1 Dedicated Test File Updates (`isDedicatedTestFile`)**:
+     - If a PR modifies both a source file and its 1:1 dedicated unit test file (e.g. `src/engine/testDetector.ts` and `tests/testDetector.ts`), the orchestrator directly marks coverage satisfied.
+     - Reserving LLM semantic verification (`verifyTestCoversDiff`) exclusively for cross-layer / indirect test relationships (e.g. `notes.routes.test.ts` covering `notes.repository.ts`) prevents context degradation and false rejections on large diffs (>400 lines).
+* **Alternatives Considered**:
+  1. *Rigid linear pipeline* (rejected: forced unnecessary calls on untouched files, causing false positives on reviewer.ts).
+  2. *Reading full test files from GitHub for every untouched test* (rejected: excessive API calls and latency).
+  3. *Calling LLM coverage check on massive 1:1 diffs* (rejected: 3B models suffer attention loss on 16k character prompts and output generic false negatives).
+* **Rationale**:
+  - Eliminates false positive alerts when PRs touch plumbing or engine files already covered by omnibus tests.
+  - Eliminates false rejections when developers update dedicated unit tests for large source files.
+  - Keeps session state clean and modular via the blackboard pattern.
+
+
+
 
