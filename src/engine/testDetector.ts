@@ -178,12 +178,11 @@ async function verifyTestCoversDiff(
 ): Promise<{ coversChanges: boolean; reason: string }> {
   const cleanedCode = cleanDiffForModel(codeDiff);
   const titles = extractTestTitlesFromDiff(testDiff);
+  const cleanedTest = cleanDiffForModel(testDiff);
 
-  let testRepresentation: string;
+  let testRepresentation = `Test Diff:\n${cleanedTest}`;
   if (titles.length > 0) {
-    testRepresentation = `Updated/Added Test Cases:\n${titles.map((t) => `- ${t}`).join("\n")}`;
-  } else {
-    testRepresentation = `Test Diff:\n${cleanDiffForModel(testDiff)}`;
+    testRepresentation = `Updated/Added Test Cases:\n${titles.map((t) => `- ${t}`).join("\n")}\n\n${testRepresentation}`;
   }
 
   const promptContent = `### CODE DIFF TO EVALUATE:\n${cleanedCode}\n\n### TEST COVERAGE:\n${testRepresentation}`;
