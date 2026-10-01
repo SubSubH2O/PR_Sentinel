@@ -186,6 +186,24 @@
   - Eliminates false rejections when developers update dedicated unit tests for large source files.
   - Keeps session state clean and modular via the blackboard pattern.
 
+---
 
-
-
+## ADR-012: In-Memory Diff-Hashed Review Cache for Incremental PR Commits
+* **Date**: 2026-10-01
+* **Decision**: Implement a zero-dependency in-memory cache keyed by `${prKeyPrefix}:${chunk.file}` storing SHA-256 diff hashes and previous review comments to skip redundant LLM analysis across PR commits.
+* **Architecture**:
+  1. **Bounded Native Storage (`src/engine/reviewCache.ts`)**:
+     - Uses standard library `Map` bounded to 500 entries (O(1) insertion-order FIFO eviction).
+     - Fingerprints raw diff chunks using `node:crypto.createHash("sha256")`.
+  2. **Cache Verification in Gate 4 (`src/engine/reviewer.ts`)**:
+     - Fast security gates (Gitleaks, SSRF, Test Coverage) continue to evaluate the entire PR on every commit.
+     - Gate 4 checks the cache: if the file diff hash matches, the LLM call is bypassed and previous comments for that file are reused.
+     - If the file diff changed or is new, the LLM is invoked and the cache is updated.
+  3. **Lifecycle Eviction (`src/server/index.ts`)**:
+     - When a PR receives a webhook event with `action: "closed"`, all cached entries for that PR are evicted via `clearPrCache()`.
+* **Alternatives Considered**:
+  1. *Redis external cache* (rejected: unnecessary operational complexity, daemon dependency, and network overhead for single-instance bot).
+  2. *Commit-range diffing (`before..after`)* (rejected: loses whole-PR invariant verification and risks forgetting unaddressed issues from earlier commits).
+* **Rationale**:
+  - Reduces LLM token usage and latency on multi-commit PRs while guaranteeing that unchanged files retain their open issue comments.
+  - Zero external dependencies.
