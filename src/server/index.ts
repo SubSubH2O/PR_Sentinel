@@ -8,6 +8,7 @@ import {
   getFileContent,
 } from "./github.js";
 import { reviewDiff } from "../engine/reviewer.js";
+import { clearPrCache } from "../engine/reviewCache.js";
 
 const app = express();
 
@@ -21,52 +22,73 @@ app.use(
 
 app.post("/webhook", async(req: any, res) => {
     const signature = req.headers["x-hub-signature-256"] as string;
-    // console.log("Received signature header:", signature);
-    // console.log("Secret present in env:", Boolean(process.env.WEBHOOK_SECRET));
-    // console.log("Raw body length:", req.rawBody?.length);
+    const event = req.headers["x-github-event"] as string;
+    console.log(`[Webhook] Incoming request received. Event header: ${event || "none"}`);
+
     const secret = process.env.WEBHOOK_SECRET || process.env.GITHUB_WEBHOOK_SECRET || "";
     const isAuthentic = verifySignature(signature, req.rawBody, secret);
     if (!isAuthentic) {
+        console.warn("[Webhook] Rejected: Invalid signature verification failed.");
         return res.status(401).send("Invalid signature");
     }
+    console.log("[Webhook] Signature verified successfully.");
 
-    const event = req.headers["x-github-event"]
     if (event !== "pull_request") {
+        console.log(`[Webhook] Ignored event '${event}': Not a pull_request event.`);
         return res.status(200).send("Ignored no-PR event");
     }
 
     const { action, repository, pull_request } = req.body;
+    const owner = repository?.owner?.login;
+    const repo = repository?.name;
+    const pullNumber = pull_request?.number;
+    const prPrefix = `${owner}/${repo}#${pullNumber}`;
+
+    if (action === "closed") {
+      clearPrCache(prPrefix);
+      console.log(`[Webhook] PR #${pullNumber} closed. Evicted cache entries.`);
+      return res.status(200).send("Cache cleared for closed PR");
+    }
+
     if (!["opened", "synchronize", "reopened"].includes(action)) {
+        console.log(`[Webhook] Ignored action '${action}': Not an evaluated PR action.`);
         return res.status(200).send(`Ignored action: ${action}`);
     }
 
+    console.log(`[Webhook] Accepted PR #${pullNumber} (Action: ${action}) on ${owner}/${repo}`);
     res.status(200).json({ status: "Processing review" });
 
     try {
-        const owner = repository.owner.login;
-        const repo = repository.name;
-        const pullNumber = pull_request.number;
-
+        console.log(`[GitHub] Fetching diff for PR #${pullNumber}...`);
         const diff = await getPullRequestDiff(owner, repo, pullNumber);
-        const baseRef = pull_request.base?.ref || "main";
+        console.log(`[GitHub] Diff received (${diff.length} characters)`);
+
         const headSha = pull_request.head?.sha || "main";
         let cachedRepoFiles: Set<string> | null = null;
         const fetchFiles = async () => {
           if (!cachedRepoFiles) {
+            console.log(`[GitHub] Fetching repository file tree @ ${headSha}...`);
             cachedRepoFiles = await getRepoFiles(owner, repo, headSha);
+            console.log(`[GitHub] Indexed ${cachedRepoFiles.size} repository files.`);
           }
           return cachedRepoFiles;
         };
 
+        console.log(`[Reviewer] Initiating review engine for PR #${pullNumber}...`);
         const comments = await reviewDiff(diff, {
+          cacheKeyPrefix: prPrefix,
           checkFileExists: async (filePath: string) => {
             const files = await fetchFiles();
             return files.has(filePath);
           },
           getRepoFiles: fetchFiles,
-          getFileContent: (filePath: string) => getFileContent(owner, repo, filePath, headSha, 150),
+          getFileContent: (filePath: string) => {
+            console.log(`[GitHub] Reading context file: ${filePath}`);
+            return getFileContent(owner, repo, filePath, headSha, 150);
+          },
           maxContextFiles: 5,
         });
+        console.log(`[Reviewer] Engine finished for PR #${pullNumber}. Total comments: ${comments.length}`);
 
         let reviewBody = "## PR Sentinel Review\n\n";
         if (comments.length === 0) {
@@ -83,9 +105,11 @@ app.post("/webhook", async(req: any, res) => {
         }
         }
 
+        console.log(`[GitHub] Posting review comment to PR #${pullNumber}...`);
         await postReviewComment(owner, repo, pullNumber, reviewBody);
+        console.log(`[GitHub] Successfully posted review comment to PR #${pullNumber}`);
     } catch (error) {
-        console.error("Failed to process PR review:", error);
+        console.error(`[Error] Failed to process PR review for #${pullNumber}:`, error);
     }
 });
 
