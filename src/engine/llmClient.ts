@@ -55,15 +55,29 @@ export async function callLlm(
     temperature: options?.temperature ?? 0,
   };
 
+  let finalMessages = [...messages];
   if (options?.schema) {
-    requestBody.response_format = {
-      type: "json_schema",
-      json_schema: {
-        name: options.schema.name,
-        schema: options.schema.schema,
-      },
-    };
+    if (baseUrl.includes("groq.com")) {
+      requestBody.response_format = { type: "json_object" };
+      const hasJsonWord = messages.some((m) => m.content.toLowerCase().includes("json"));
+      if (!hasJsonWord) {
+        finalMessages.push({
+          role: "system",
+          content: "You must return a valid JSON object matching the requested schema.",
+        });
+      }
+    } else {
+      requestBody.response_format = {
+        type: "json_schema",
+        json_schema: {
+          name: options.schema.name,
+          schema: options.schema.schema,
+        },
+      };
+    }
   }
+
+  requestBody.messages = finalMessages;
 
   const endpoint = `${baseUrl}/chat/completions`;
 
@@ -75,15 +89,42 @@ export async function callLlm(
       headers["Authorization"] = `Bearer ${apiKey}`;
     }
 
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(requestBody),
-    });
+    let response: Response | null = null;
+    let attempts = 0;
+    const maxAttempts = 3;
 
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => "");
-      console.error(`LLM call failed with status ${response.status}: ${errorText}`);
+    while (attempts < maxAttempts) {
+      attempts++;
+      try {
+        response = await fetch(endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(requestBody),
+        });
+      } catch (networkErr: any) {
+        if (attempts >= maxAttempts) {
+          console.error(`[LLM] Network error reaching ${endpoint}:`, networkErr.message);
+          return "";
+        }
+        console.warn(`[LLM] Network error: ${networkErr.message}. Retrying (Attempt ${attempts}/${maxAttempts})...`);
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        continue;
+      }
+
+      if (response.status === 429) {
+        const retryAfterSec = parseFloat(response.headers.get("retry-after") || "3.5");
+        const waitMs = Math.max(3000, Math.ceil(retryAfterSec * 1000));
+        console.log(`[LLM] Hit rate limit (429). Retrying in ${(waitMs / 1000).toFixed(1)}s (Attempt ${attempts}/${maxAttempts})...`);
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        continue;
+      }
+
+      break;
+    }
+
+    if (!response || !response.ok) {
+      const errorText = response ? await response.text().catch(() => "") : "No response";
+      console.error(`LLM call failed with status ${response?.status ?? "unknown"}: ${errorText}`);
       return "";
     }
 

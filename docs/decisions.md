@@ -207,3 +207,23 @@
 * **Rationale**:
   - Reduces LLM token usage and latency on multi-commit PRs while guaranteeing that unchanged files retain their open issue comments.
   - Zero external dependencies.
+
+---
+
+## ADR-013: Deterministic Evaluation Benchmark Harness for Agent System Evals
+* **Date**: 2026-10-03
+* **Decision**: Implement an offline evaluation benchmark harness (`scripts/run_eval.ts`) using a curated golden test dataset (`tests/fixtures/eval_dataset.json`) to track Precision, Recall, F1-Score, False Positive Rate, and Latency across PR Sentinel releases.
+* **Architecture**:
+  1. **Self-Contained JSON Dataset**: Store golden cases as structured JSON fixtures (`id`, `description`, `diff`, `expectedIssues`). Each case contains its full raw diff string and expected `ReviewComment` targets. Clean diffs use `expectedIssues: []`.
+  2. **Two-Tier Deterministic Scoring**:
+     - *Tier 1 (Strict)*: `category` and `file` must match exactly (`SECRET_LEAK`, `MISSING_ERROR_HANDLING`, `MISSING_TEST`, `SSRF_OR_PRIVATE_IP`).
+     - *Tier 2 (Loose)*: `line` allows $\pm 3$ line drift to absorb LLM variance in comment anchoring without non-deterministic fuzzy text matching.
+  3. **One-to-One Consumption**: Matched expected issues are spliced immediately, ensuring duplicate LLM comments are correctly penalized as False Positives.
+  4. **Global Macro Aggregation with Zero-Division Guards**: Metrics are calculated globally across all cases ($\sum \text{TP} / (\sum \text{TP} + \sum \text{FP})$) with fallback guards to prevent `0/0` (`NaN`) on clean-diff suites.
+* **Alternatives Considered**:
+  1. *Semantic / Embedding Similarity on Comment Text*: Rejected. The evaluation harness must be strictly more deterministic than the model it evaluates; semantic similarity introduces unpredictable scoring drift.
+  2. *Unit tests with raw console assertions*: Rejected. Lacks aggregate precision/recall visibility, confusion matrix tracking, and historical regression benchmarking.
+* **Rationale**:
+  - Provides objective, reproducible verification of the agent pipeline against real-world bug categories and false-alarm resistance.
+  - Bridges the gap between ML evaluation rigor and compound agent architecture.
+
