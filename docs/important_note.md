@@ -43,4 +43,19 @@ Without a system prompt, models often feel forced to use tools even for unrelate
   3. **Multi-Format Title Extractor**: Extract `it()`, `test()`, `describe()`, `console.log("... Testing ...")`, and `// Case ...` comments from raw diffs before passing to the coverage auditor.
   4. **Trust 1:1 Dedicated Test Updates**: When a PR modifies both `src/engine/testDetector.ts` and `tests/testDetector.ts`, their stems match 1:1. Asking a 3B LLM to compare 500-line diffs across 16,000 characters causes context degradation and false rejections. Checking dedicated test equality deterministically (`isDedicatedTestFile`) satisfies coverage without LLM flakiness.
 
+## 9. Evaluation Harnesses for Compound AI Systems
+* **Core Principle**: Your evaluation harness must be strictly more deterministic than the system it evaluates, not less.
+* **Pitfalls**:
+  1. *Semantic Similarity Grading*: Using vector embeddings or LLM-as-a-judge on comment text makes the yardstick fuzzy. If scores change, you cannot tell if the model improved or the evaluator drifted.
+  2. *Per-Case Precision Averages*: Clean diffs have 0 expected bugs and 0 output comments, producing `0/0 = NaN`. Precision and Recall must be computed as global macro sums over the entire benchmark.
+  3. *Unconstrained Matching*: Without one-to-one consumption tracking, two comments targeting the same line can double-count a single hit and conceal false alarms.
+## 10. The Whack-A-Mole Trap & Semantic Generalization
+* **The Whack-A-Mole Trap**: If your review bot requires a dedicated few-shot example for every standard library function (e.g. `JSON.parse`, `fs.readFileSync`, `child_process.execSync`), your architecture is brittle. A small 3B model merely imitates surface syntax from examples; it lacks abstract reasoning about operating system I/O boundaries.
+* **The Solution**: 
+  1. For strict syntax checklists, use deterministic pre-filters (AST/regex) to extract candidate operations before calling the model.
+  2. For zero-shot general fallibility analysis, scale to models with true semantic generalization (e.g. 20B–70B parameters). Larger models understand that `execSync` is a fallible system boundary even when the prompt contains zero examples of it.
+* **OpenAI / Groq Grammar & Rate-Limit Gotchas**:
+  1. *Grammar Token Constraints*: In preview JSON schema engines, strict nested schemas can artificially force models into safe defaults (`has_violations: false`). When providers support it, `response_format: { type: "json_object" }` paired with declarative markdown prompt schemas guarantees valid JSON without constraining internal reasoning heads.
+  2. *Self-Healing 429 Backoffs*: Cloud APIs enforce burst TPM/OTPM rate limits. Always inspect the `retry-after` header and back off before failing open.
+
 

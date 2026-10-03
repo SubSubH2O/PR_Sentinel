@@ -23,9 +23,14 @@
 
 
 
-## Milestone 4: Security & Hardening
-- [x] Private IP & SSRF Verification Gate: detect hardcoded private IPs (10.x, 192.168.x, 172.16.x) and cloud metadata targets (169.254.169.254, metadata.google.internal) before LLM invocation
-- [x] Universal OpenAI-Compatible LLM Client: strict fail-fast validation for local Ollama and cloud providers
-- [x] Production Docker Containerization: self-contained Alpine image bundling Node 20 and Gitleaks Go binary
-- [x] Developer Documentation: comprehensive README.md and .env.example for self-hosting
+## Milestone 5: AI System Evaluation & Quality Gates
+- [x] Curated golden benchmark dataset (`tests/fixtures/eval_dataset.json`) with clean diffs, secrets, SSRF, error handling, and test-gap fixtures
+- [x] Deterministic offline evaluation harness (`scripts/run_eval.ts`) computing Precision, Recall, F1, Latency, and Clean Diff Pass Rate
+- [x] Two-tier matching logic (strict category/file, loose line ± 3) with one-to-one consumption tracking
+- [x] Upgraded cloud provider integration (Groq OpenAI-compatible endpoint) with self-healing 429 exponential backoff
+
+## Milestone 6: Deployment & CI Automation (Next Up)
+- [ ] GitHub Actions workflow to run `npm run eval` on every PR opened against PR Sentinel
+- [ ] Production cloud deployment (Fly.io / Render) with Docker
+- [ ] Rich PR summary review comments (collapsible details, category badges)
 

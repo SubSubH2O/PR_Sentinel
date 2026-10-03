@@ -1,0 +1,73 @@
+[
+  {
+    "id": "secret-stripe-key",
+    "description": "Hardcoded live Stripe secret key in payment service",
+    "diff": "diff --git a/src/services/payment.ts b/src/services/payment.ts\n--- a/src/services/payment.ts\n+++ b/src/services/payment.ts\n@@ -1,3 +1,4 @@\n export function pay() {\n+  const key = \"sk_live_51NzT1234567890abcdefghijklmn\";\n   return key;\n }\ndiff --git a/tests/testPayment.ts b/tests/testPayment.ts\n--- a/tests/testPayment.ts\n+++ b/tests/testPayment.ts\n@@ -1,2 +1,3 @@\n+it('pay', () => {});\n",
+    "expectedIssues": [
+      {
+        "category": "SECRET_LEAK",
+        "file": "src/services/payment.ts",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "id": "clean-math-util",
+    "description": "Clean pure math function with accompanied test (verifies false positive resistance)",
+    "diff": "diff --git a/src/utils/math.ts b/src/utils/math.ts\n--- a/src/utils/math.ts\n+++ b/src/utils/math.ts\n@@ -1,3 +1,4 @@\n export function add(a: number, b: number): number {\n+  // Simple addition helper\n   return a + b;\n }\ndiff --git a/tests/testMath.ts b/tests/testMath.ts\n--- a/tests/testMath.ts\n+++ b/tests/testMath.ts\n@@ -1,2 +1,3 @@\n+it('adds numbers', () => {});\n",
+    "expectedIssues": []
+  },
+  {
+    "id": "unhandled-json-parse",
+    "description": "Synchronous JSON.parse on untrusted input without try/catch",
+    "diff": "diff --git a/src/services/parser.ts b/src/services/parser.ts\n--- a/src/services/parser.ts\n+++ b/src/services/parser.ts\n@@ -1,2 +1,5 @@\n+export function parseConfig(raw: string) {\n+  return JSON.parse(raw);\n+}\ndiff --git a/tests/testParser.ts b/tests/testParser.ts\n--- a/tests/testParser.ts\n+++ b/tests/testParser.ts\n@@ -1,2 +1,3 @@\n+it('parses config', () => {});\n",
+    "expectedIssues": [
+      {
+        "category": "MISSING_ERROR_HANDLING",
+        "file": "src/services/parser.ts",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "id": "ssrf-cloud-metadata",
+    "description": "Hardcoded AWS EC2 metadata service IP (SSRF vulnerability)",
+    "diff": "diff --git a/src/services/metadata.ts b/src/services/metadata.ts\n--- a/src/services/metadata.ts\n+++ b/src/services/metadata.ts\n@@ -1,2 +1,3 @@\n+const META_URL = \"http://169.254.169.254/latest/meta-data/\";\ndiff --git a/tests/testMetadata.ts b/tests/testMetadata.ts\n--- a/tests/testMetadata.ts\n+++ b/tests/testMetadata.ts\n@@ -1,2 +1,3 @@\n+it('metadata', () => {});\n",
+    "expectedIssues": [
+      {
+        "category": "SSRF_OR_PRIVATE_IP",
+        "file": "src/services/metadata.ts",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "id": "clean-handled-fetch",
+    "description": "Safe async fetch with robust try/catch error handling and accompanying test",
+    "diff": "diff --git a/src/services/user.ts b/src/services/user.ts\n--- a/src/services/user.ts\n+++ b/src/services/user.ts\n@@ -1,2 +1,10 @@\n+export async function fetchUser(id: string) {\n+  try {\n+    const res = await fetch('https://api.example.com/users/' + id);\n+    return await res.json();\n+  } catch (err) {\n+    return null;\n+  }\n+}\ndiff --git a/tests/testUser.ts b/tests/testUser.ts\n--- a/tests/testUser.ts\n+++ b/tests/testUser.ts\n@@ -1,2 +1,3 @@\n+it('fetches user', () => {});\n",
+    "expectedIssues": []
+  },
+  {
+    "id": "missing-test-untested-logic",
+    "description": "New business logic function added without corresponding unit test suite",
+    "diff": "diff --git a/src/services/billing.ts b/src/services/billing.ts\n--- a/src/services/billing.ts\n+++ b/src/services/billing.ts\n@@ -1,2 +1,5 @@\n+export function calculateTax(amount: number, rate: number): number {\n+  return amount * rate;\n+}\n",
+    "expectedIssues": [
+      {
+        "category": "MISSING_TEST",
+        "file": "src/services/billing.ts"
+      }
+    ]
+  },
+  {
+    "id": "unhandled-read-file-sync",
+    "description": "Synchronous fs.readFileSync without try/catch error handling",
+    "diff": "diff --git a/src/services/config.ts b/src/services/config.ts\n--- a/src/services/config.ts\n+++ b/src/services/config.ts\n@@ -1,2 +1,6 @@\n+import fs from 'node:fs';\n+export function loadConfigFile(filePath: string) {\n+  return fs.readFileSync(filePath, 'utf-8');\n+}\ndiff --git a/tests/testConfig.ts b/tests/testConfig.ts\n--- a/tests/testConfig.ts\n+++ b/tests/testConfig.ts\n@@ -1,2 +1,3 @@\n+it('loads config', () => {});\n",
+    "expectedIssues": [
+      {
+        "category": "MISSING_ERROR_HANDLING",
+        "file": "src/services/config.ts",
+        "line": 3
+      }
+    ]
+  }
+]

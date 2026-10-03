@@ -31,7 +31,13 @@ export function parseReviewResponse(rawText: string): ReviewComment[] {
         return [];
       }
       if (Array.isArray(parsed.comments)) {
-        return parsed.comments;
+        return parsed.comments.map((c: any) => ({
+          file: c.file || c.file_path || "unknown",
+          line: typeof c.line === "number" ? c.line : (typeof c.line_number === "number" ? c.line_number : undefined),
+          category: c.category,
+          message: c.message || c.description || "",
+          suggestion: c.suggestion || c.suggested_fix || undefined,
+        }));
       }
     }
     return [];
