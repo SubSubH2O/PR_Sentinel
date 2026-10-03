@@ -58,4 +58,9 @@ Without a system prompt, models often feel forced to use tools even for unrelate
   1. *Grammar Token Constraints*: In preview JSON schema engines, strict nested schemas can artificially force models into safe defaults (`has_violations: false`). When providers support it, `response_format: { type: "json_object" }` paired with declarative markdown prompt schemas guarantees valid JSON without constraining internal reasoning heads.
   2. *Self-Healing 429 Backoffs*: Cloud APIs enforce burst TPM/OTPM rate limits. Always inspect the `retry-after` header and back off before failing open.
 
+## 11. Diff Hunk Truncation & Non-Production Scope Filtering
+* **The Diff Boundary Blindspot**: Git diff hunks default to 3 lines of context (`-U3`). When code modifications occur inside a deep block whose enclosing structure (`try { ... }` or outer guard) begins more than 3 lines above the diff, the LLM reviewer only sees the modified hunk without the parent scope. This produces confident false positives (e.g. flagging `fetch` as unhandled even when it is wrapped in an outer `try/catch`). Localizing error handlers close to their I/O operations and providing full function scope eliminates diff boundary illusions.
+* **Scope Isolation for Tooling**: Development scripts (`scripts/**`, benchmark runners, migrations) are command-line utilities meant to fail-fast on error, not production web services needing graceful recovery and unit test suites. Classifying `scripts/` alongside test files prevents noise on internal tooling.
+
+
 

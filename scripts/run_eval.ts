@@ -36,7 +36,15 @@ async function runEvaluation() {
     process.exit(1);
   }
 
-  const cases: EvalCase[] = JSON.parse(fs.readFileSync(datasetPath, "utf-8"));
+  let cases: EvalCase[];
+  try {
+    const rawData = fs.readFileSync(datasetPath, "utf-8");
+    cases = JSON.parse(rawData);
+  } catch (err: any) {
+    console.error(`Failed to load or parse evaluation dataset at ${datasetPath}: ${err.message}`);
+    process.exit(1);
+  }
+
   console.log(`\n======================================================`);
   console.log(`🧪 PR SENTINEL EVALUATION HARNESS`);
   console.log(`Loaded ${cases.length} benchmark test cases from ${path.basename(datasetPath)}`);

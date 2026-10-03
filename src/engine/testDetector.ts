@@ -21,7 +21,7 @@ export function isLogicFile(filePath: string): boolean {
   const isCode = /\.(ts|js|tsx|jsx)$/.test(normalized);
   const isIgnored =
     /\.(d\.ts|config\.[jt]s|json|md)$/.test(normalized) ||
-    /(^|\/)(tests?|__tests__|mocks?|types?|interfaces?)\//i.test(normalized) ||
+    /(^|\/)(tests?|__tests__|mocks?|types?|interfaces?|scripts?)\//i.test(normalized) ||
     /\.(test|spec|types?)\.[jt]sx?$/i.test(normalized) ||
     /(prompts?|schemas?)\.[jt]sx?$/i.test(normalized) ||
     /(^|\/)(server|index|main|app|migrate|seed|seeds|pool|migrations?)(\.[a-zA-Z0-9]+)?$/i.test(normalized);

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "tsx tests/testUltimatePipeline.ts",
-    "test:all": "tsx tests/testLlmClient.ts && tsx tests/testIpDetector.ts && tsx tests/testDetector.ts && tsx tests/testContextResolver.ts && tsx tests/testUltimatePipeline.ts",
+    "test:all": "tsx tests/testParser.ts && tsx tests/testLlmClient.ts && tsx tests/testIpDetector.ts && tsx tests/testDetector.ts && tsx tests/testContextResolver.ts && tsx tests/testUltimatePipeline.ts",
     "eval": "tsx scripts/run_eval.ts"
   },
   "repository": {

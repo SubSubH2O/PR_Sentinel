@@ -95,11 +95,21 @@ export async function callLlm(
 
     while (attempts < maxAttempts) {
       attempts++;
-      response = await fetch(endpoint, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(requestBody),
-      });
+      try {
+        response = await fetch(endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(requestBody),
+        });
+      } catch (networkErr: any) {
+        if (attempts >= maxAttempts) {
+          console.error(`[LLM] Network error reaching ${endpoint}:`, networkErr.message);
+          return "";
+        }
+        console.warn(`[LLM] Network error: ${networkErr.message}. Retrying (Attempt ${attempts}/${maxAttempts})...`);
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        continue;
+      }
 
       if (response.status === 429) {
         const retryAfterSec = parseFloat(response.headers.get("retry-after") || "3.5");
