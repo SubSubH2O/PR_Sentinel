@@ -64,3 +64,13 @@ Without a system prompt, models often feel forced to use tools even for unrelate
 
 
 
+
+## 11. Error Bubbling vs. Consumer Boundaries & State Ordering
+* **The Layered Architecture Trap**: In clean code, different layers have different error-handling responsibilities:
+  - **Suppliers (Repositories, API clients, helpers)**: Their contract is to provide data or reject/throw. Catching errors here creates dead boilerplate (`catch (e) { throw e; }`) or dangerous swallowing (`catch (e) { return null; }`).
+  - **Consumers (Route handlers, UI actions, event listeners, background jobs)**: Their contract is to execute actions and manage user/system state. They must catch errors and provide user-facing feedback or HTTP error responses.
+* **Key Lessons for Review Bots**:
+  1. *Bubbling is an architectural pattern, not a bug*: Never flag unhandled promises in exported supplier functions that return or await the promise.
+  2. *Floating Promises are always bugs*: An unhandled, unreturned, un-awaited promise (fire-and-forget) cannot be caught by callers and must always be flagged or wrapped in `.catch()`.
+  3. *State Mutation Ordering*: `await` before state mutation is naturally safe because failure halts execution before state is touched. Only flag missing rollbacks when state was mutated *before* the async call (optimistic updates).
+  4. *Startup Fail-Fast vs Runtime Paths*: File operations during boot/init should fail fast and crash the process if configuration is missing. Flag unhandled file I/O only in runtime request paths where crashes take down the entire server.

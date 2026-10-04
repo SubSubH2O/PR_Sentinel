@@ -19,12 +19,12 @@
   },
   {
     "id": "unhandled-json-parse",
-    "description": "Synchronous JSON.parse on untrusted input without try/catch",
-    "diff": "diff --git a/src/services/parser.ts b/src/services/parser.ts\n--- a/src/services/parser.ts\n+++ b/src/services/parser.ts\n@@ -1,2 +1,5 @@\n+export function parseConfig(raw: string) {\n+  return JSON.parse(raw);\n+}\ndiff --git a/tests/testParser.ts b/tests/testParser.ts\n--- a/tests/testParser.ts\n+++ b/tests/testParser.ts\n@@ -1,2 +1,3 @@\n+it('parses config', () => {});\n",
+    "description": "Consumer boundary parsing untrusted input locally without try/catch",
+    "diff": "diff --git a/src/routes/order.ts b/src/routes/order.ts\n--- a/src/routes/order.ts\n+++ b/src/routes/order.ts\n@@ -1,2 +1,6 @@\n+export function handleCreateOrder(reqBody: string) {\n+  const payload = JSON.parse(reqBody);\n+  saveOrder(payload);\n+}\ndiff --git a/tests/testOrder.ts b/tests/testOrder.ts\n--- a/tests/testOrder.ts\n+++ b/tests/testOrder.ts\n@@ -1,2 +1,3 @@\n+it('handles create order', () => {});\n",
     "expectedIssues": [
       {
         "category": "MISSING_ERROR_HANDLING",
-        "file": "src/services/parser.ts",
+        "file": "src/routes/order.ts",
         "line": 2
       }
     ]
@@ -60,14 +60,32 @@
   },
   {
     "id": "unhandled-read-file-sync",
-    "description": "Synchronous fs.readFileSync without try/catch error handling",
-    "diff": "diff --git a/src/services/config.ts b/src/services/config.ts\n--- a/src/services/config.ts\n+++ b/src/services/config.ts\n@@ -1,2 +1,6 @@\n+import fs from 'node:fs';\n+export function loadConfigFile(filePath: string) {\n+  return fs.readFileSync(filePath, 'utf-8');\n+}\ndiff --git a/tests/testConfig.ts b/tests/testConfig.ts\n--- a/tests/testConfig.ts\n+++ b/tests/testConfig.ts\n@@ -1,2 +1,3 @@\n+it('loads config', () => {});\n",
+    "description": "Runtime request handler performing synchronous fs.readFileSync on user-requested resource without try/catch",
+    "diff": "diff --git a/src/routes/reports.ts b/src/routes/reports.ts\n--- a/src/routes/reports.ts\n+++ b/src/routes/reports.ts\n@@ -1,2 +1,6 @@\n+import fs from 'node:fs';\n+export function handleGetReport(reportName: string) {\n+  const data = fs.readFileSync('/var/reports/' + reportName, 'utf-8');\n+  return { data };\n+}\ndiff --git a/tests/testReports.ts b/tests/testReports.ts\n--- a/tests/testReports.ts\n+++ b/tests/testReports.ts\n@@ -1,2 +1,3 @@\n+it('gets report', () => {});\n",
     "expectedIssues": [
       {
         "category": "MISSING_ERROR_HANDLING",
-        "file": "src/services/config.ts",
+        "file": "src/routes/reports.ts",
         "line": 3
       }
     ]
+  },
+  {
+    "id": "clean-repository-bubbling",
+    "description": "Repository data access function returning promise to let DB error bubble up to middleware",
+    "diff": "diff --git a/src/repositories/reflections.repository.ts b/src/repositories/reflections.repository.ts\n--- a/src/repositories/reflections.repository.ts\n+++ b/src/repositories/reflections.repository.ts\n@@ -1,2 +1,6 @@\n+export async function getReflectionById(id: string) {\n+  return await db.query('SELECT * FROM reflections WHERE id = $1', [id]);\n+}\ndiff --git a/tests/testReflectionsRepo.ts b/tests/testReflectionsRepo.ts\n--- a/tests/testReflectionsRepo.ts\n+++ b/tests/testReflectionsRepo.ts\n@@ -1,2 +1,3 @@\n+it('gets reflection', () => {});\n",
+    "expectedIssues": []
+  },
+  {
+    "id": "clean-api-transport-bubbling",
+    "description": "Transport API fetch utility returning promise so caller can handle network states",
+    "diff": "diff --git a/src/api/reflectionsApi.ts b/src/api/reflectionsApi.ts\n--- a/src/api/reflectionsApi.ts\n+++ b/src/api/reflectionsApi.ts\n@@ -1,2 +1,6 @@\n+export async function fetchReflections() {\n+  const res = await fetch('/api/reflections');\n+  return res.json();\n+}\ndiff --git a/tests/testReflectionsApi.ts b/tests/testReflectionsApi.ts\n--- a/tests/testReflectionsApi.ts\n+++ b/tests/testReflectionsApi.ts\n@@ -1,2 +1,3 @@\n+it('fetches reflections', () => {});\n",
+    "expectedIssues": []
+  },
+  {
+    "id": "clean-sequential-state-await",
+    "description": "State management function awaiting API before updating state (no rollback needed on failure)",
+    "diff": "diff --git a/src/context/TasksContext.tsx b/src/context/TasksContext.tsx\n--- a/src/context/TasksContext.tsx\n+++ b/src/context/TasksContext.tsx\n@@ -1,2 +1,7 @@\n+export async function createTask(data: any, setTasks: any) {\n+  const newTask = await api.createTask(data);\n+  setTasks((prev: any) => [...prev, newTask]);\n+}\ndiff --git a/tests/testTasksContext.ts b/tests/testTasksContext.ts\n--- a/tests/testTasksContext.ts\n+++ b/tests/testTasksContext.ts\n@@ -1,2 +1,3 @@\n+it('creates task', () => {});\n",
+    "expectedIssues": []
   }
 ]

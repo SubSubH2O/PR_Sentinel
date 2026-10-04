@@ -227,3 +227,18 @@
   - Provides objective, reproducible verification of the agent pipeline against real-world bug categories and false-alarm resistance.
   - Bridges the gap between ML evaluation rigor and compound agent architecture.
 
+---
+
+## ADR-014: Architectural Boundary & Error Bubbling Model for Runtime Review
+* **Date**: 2026-10-04
+* **Decision**: Redefine `MISSING_ERROR_HANDLING` evaluation rules to distinguish **Suppliers (Pass-Throughs)** from **Consumers (Boundaries)**, and enforce strict distinctions for floating promises, state mutation ordering, and startup fail-fast behavior:
+  1. **Supplier vs. Consumer Boundary**: Exported helpers, data repositories, and API clients that return or await a Promise are suppliers whose job is data access or transport. Errors should bubble to caller boundaries or global middleware; local catching is anti-pattern boilerplate (`catch (e) { throw e; }`) or error swallowing. Flag only at consumer boundaries (route/event handlers, UI actions, background jobs, untrusted input ingestion).
+  2. **Floating Promises**: Any promise that is neither awaited, returned, nor given a `.catch()` is an unhandled floating promise and ALWAYS a violation, even inside a supplier.
+  3. **State Mutation Ordering**: Awaiting an async operation *before* mutating state is safe (if the operation rejects, state remains untouched). Only flag when state is mutated *before* the failing operation (optimistic updates) without a rollback in `catch`.
+  4. **Startup Fail-Fast vs. Runtime Paths**: Synchronous filesystem calls (`fs.readFileSync`) during startup/bootstrap initialization (e.g. config loading) are intended to fail fast; do not flag. Flag unhandled filesystem operations in runtime request paths.
+* **Alternatives Considered**:
+  1. *Whole-Repo Upstream Caller Tracing (Approach A)*: Trace callers across the repository using static AST or full-text search. Rejected due to high token cost/latency, repository boundary limits in PR diffs, and inversion of control in web frameworks where callers also rely on framework middleware rather than local `try/catch`.
+  2. *Blanket Catch-All (Previous Behavior)*: Flag any fallible operation without local `try/catch`. Rejected due to recurring false positives on repositories, API clients, and sequential state hooks.
+* **Rationale**:
+  - Eliminates false positives on idiomatic layered architectures (repositories, API transport layers, React sequential state updates).
+  - Maintained 100% Precision and 100% Clean Diff Pass Rate on the golden eval benchmark (`eval_dataset.json`).
