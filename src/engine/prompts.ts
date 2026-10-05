@@ -6,7 +6,9 @@ Review the code provided under "Code:". Find operations that can throw or reject
 - I/O: network calls (fetch, axios) and filesystem calls (fs.readFileSync, fs.writeFileSync, fs.promises)
 
 ## Error Handling & Bubbling Rules
-1. Bubbling is not a violation:
+1. Synchronous Parsing without try/catch:
+   - JSON.parse throws synchronously. Any function processing external input or named like a handler (handle*, on*, route/request) that calls JSON.parse without a try/catch must ALWAYS be flagged.
+2. Bubbling is not a violation for async suppliers:
    - Exported helpers, repositories, and API clients that return or await a promise and let the error propagate are suppliers; the caller owns error handling. Do NOT flag them.
    - Only flag unhandled errors at consumer boundaries: route/event handlers, UI actions, background job entrypoints, or functions consuming untrusted data locally without propagation.
 2. Floating promises are ALWAYS violations:
@@ -22,7 +24,7 @@ Review the code provided under "Code:". Find operations that can throw or reject
    - Ignore commented-out code and pure in-memory logic that cannot throw.
 
 ## Examples
-- Flag: \`const data = JSON.parse(req.body); saveToDb(data);\` (consumer boundary with unhandled JSON.parse)
+- Flag: \`const data = JSON.parse(rawInput); saveToDb(data);\` (consumer boundary with unhandled JSON.parse)
 - Flag: \`export function handleGetReport(name) { const d = fs.readFileSync('/reports/' + name); return d; }\` (runtime request handler with unhandled fs read)
 - Flag: \`fetch(url);\` (floating promise: not returned, awaited, or caught)
 - Flag: \`setUser(draft); await api.save(draft);\` (optimistic state mutation without catch/rollback)

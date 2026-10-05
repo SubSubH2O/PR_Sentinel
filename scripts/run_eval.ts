@@ -3,6 +3,7 @@ import path from "node:path";
 import process from "node:process";
 import { performance } from "node:perf_hooks";
 import { reviewDiff } from "../src/engine/reviewer.js";
+import { splitDiffIntoFiles } from "../src/engine/diffCleaner.js";
 import type { ReviewCategory, ReviewComment } from "../src/types/review.js";
 
 interface ExpectedIssue {
@@ -70,7 +71,15 @@ async function runEvaluation() {
     const start = performance.now();
     let comments: ReviewComment[] = [];
     try {
-      comments = await reviewDiff(testCase.diff);
+      const chunks = splitDiffIntoFiles(testCase.diff);
+      const fileMap = new Map<string, string>();
+      for (const c of chunks) {
+        fileMap.set(c.file, c.rawDiff);
+      }
+      comments = await reviewDiff(testCase.diff, {
+        getRepoFiles: async () => new Set(fileMap.keys()),
+        getFileContent: async (p) => fileMap.get(p) ?? null,
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       console.log(`❌ ERROR: ${msg}`);

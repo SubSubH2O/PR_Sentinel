@@ -242,3 +242,21 @@
 * **Rationale**:
   - Eliminates false positives on idiomatic layered architectures (repositories, API transport layers, React sequential state updates).
   - Maintained 100% Precision and 100% Clean Diff Pass Rate on the golden eval benchmark (`eval_dataset.json`).
+
+---
+
+## ADR-015: Autonomous ReAct Investigation Loop for Code Review
+* **Date**: 2026-10-05
+* **Decision**: Transition Gate 4 from a one-shot static LLM completion into an autonomous ReAct (Reason + Act) investigation loop equipped with deterministic tools:
+  1. **Fail-Fast Gates Preserved**: Gitleaks secret scanning and SSRF/IP checks run as immediate pre-filters before invoking any LLM. If critical secrets are found, execution halts immediately.
+  2. **Chunked Scoping & Caching**: PR diffs are reviewed per logic file chunk, backed by diff-hash caching to bypass untouched files on subsequent commits.
+  3. **Tool Capabilities**: The agent is provided with minimal, focused tools:
+     - `readFile(path, startLine?, lineCount?)`: Inspects surrounding context or imported symbols.
+     - `searchRepo(query)`: Finds usages or definitions across repository files.
+  4. **Strict Termination Guards**: A hard budget of `MAX_TURNS = 3` per file chunk prevents infinite tool loops and controls token costs.
+* **Alternatives Considered**:
+  1. *Blind LLM-as-a-Judge post-filter*: Rejected. Evaluates comments without access to the codebase, failing to resolve the root cause of false positives.
+  2. *Full whole-diff prompt*: Rejected. Exceeds context budgets and dilutes model attention across multiple files.
+* **Rationale**:
+  - Shifts the system from a static prompt pipeline to a true agent that can verify hypotheses before posting comments.
+  - Slashes false-positive review comments with minimal, controlled token overhead.
