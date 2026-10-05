@@ -20,6 +20,9 @@ app.use(
   })
 );
 
+// Map of active in-flight reviews keyed by prPrefix ('owner/repo#prNumber')
+const inFlightReviews = new Map<string, AbortController>();
+
 app.post("/webhook", async(req: any, res) => {
     const signature = req.headers["x-hub-signature-256"] as string;
     const event = req.headers["x-github-event"] as string;
@@ -46,6 +49,10 @@ app.post("/webhook", async(req: any, res) => {
 
     if (action === "closed") {
       clearPrCache(prPrefix);
+      if (inFlightReviews.has(prPrefix)) {
+        inFlightReviews.get(prPrefix)!.abort();
+        inFlightReviews.delete(prPrefix);
+      }
       console.log(`[Webhook] PR #${pullNumber} closed. Evicted cache entries.`);
       return res.status(200).send("Cache cleared for closed PR");
     }
@@ -55,6 +62,14 @@ app.post("/webhook", async(req: any, res) => {
         return res.status(200).send(`Ignored action: ${action}`);
     }
 
+    // Cancel any existing in-flight run for this PR before starting a newer one
+    if (inFlightReviews.has(prPrefix)) {
+      console.log(`[Webhook] Superseding previous in-flight review for ${prPrefix}. Aborting...`);
+      inFlightReviews.get(prPrefix)!.abort();
+    }
+    const abortController = new AbortController();
+    inFlightReviews.set(prPrefix, abortController);
+
     console.log(`[Webhook] Accepted PR #${pullNumber} (Action: ${action}) on ${owner}/${repo}`);
     res.status(200).json({ status: "Processing review" });
 
@@ -62,6 +77,11 @@ app.post("/webhook", async(req: any, res) => {
         console.log(`[GitHub] Fetching diff for PR #${pullNumber}...`);
         const diff = await getPullRequestDiff(owner, repo, pullNumber);
         console.log(`[GitHub] Diff received (${diff.length} characters)`);
+
+        if (abortController.signal.aborted) {
+          console.log(`[Webhook] PR #${pullNumber} review aborted before engine execution.`);
+          return;
+        }
 
         const headSha = pull_request.head?.sha || "main";
         let cachedRepoFiles: Set<string> | null = null;
@@ -77,6 +97,7 @@ app.post("/webhook", async(req: any, res) => {
         console.log(`[Reviewer] Initiating review engine for PR #${pullNumber}...`);
         const comments = await reviewDiff(diff, {
           cacheKeyPrefix: prPrefix,
+          signal: abortController.signal,
           checkFileExists: async (filePath: string) => {
             const files = await fetchFiles();
             return files.has(filePath);
@@ -88,6 +109,12 @@ app.post("/webhook", async(req: any, res) => {
           },
           maxContextFiles: 5,
         });
+
+        if (abortController.signal.aborted) {
+          console.log(`[Webhook] PR #${pullNumber} review aborted after engine execution. Skipping post.`);
+          return;
+        }
+
         console.log(`[Reviewer] Engine finished for PR #${pullNumber}. Total comments: ${comments.length}`);
 
         let reviewBody = "## PR Sentinel Review\n\n";
@@ -108,8 +135,16 @@ app.post("/webhook", async(req: any, res) => {
         console.log(`[GitHub] Posting review comment to PR #${pullNumber}...`);
         await postReviewComment(owner, repo, pullNumber, reviewBody);
         console.log(`[GitHub] Successfully posted review comment to PR #${pullNumber}`);
-    } catch (error) {
-        console.error(`[Error] Failed to process PR review for #${pullNumber}:`, error);
+    } catch (error: any) {
+        if (abortController.signal.aborted || error?.name === "AbortError") {
+          console.log(`[Webhook] PR #${pullNumber} processing safely cancelled.`);
+        } else {
+          console.error(`[Error] Failed to process PR review for #${pullNumber}:`, error);
+        }
+    } finally {
+        if (inFlightReviews.get(prPrefix) === abortController) {
+          inFlightReviews.delete(prPrefix);
+        }
     }
 });
 

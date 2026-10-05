@@ -21,6 +21,7 @@ export interface ReviewOptions extends TestDetectorOptions {
   getFileContent?: (path: string) => Promise<string | null>;
   maxContextFiles?: number;
   cacheKeyPrefix?: string;
+  signal?: AbortSignal;
 }
 
 export async function reviewDiff(diff: string, options?: ReviewOptions): Promise<ReviewComment[]> {
@@ -151,13 +152,20 @@ export async function reviewDiff(diff: string, options?: ReviewOptions): Promise
       }
     }
 
+    if (options?.signal?.aborted) {
+      console.log("[Reviewer] Review aborted by signal.");
+      return [];
+    }
+
     console.log(`[Reviewer:Gate 4] Running Agent investigation loop on: ${chunk.file}...`);
     const validComments = await runAgentReviewLoop(chunk.file, cleanedDiff, {
       context: {
         getRepoFiles: options?.getRepoFiles ?? (async () => repoFiles ?? new Set<string>()),
         getFileContent: options?.getFileContent ?? (async () => null),
       },
+      signal: options?.signal,
     });
+    if (options?.signal?.aborted) return [];
     console.log(`[Reviewer:Gate 4] ${chunk.file} review complete. Valid comments: ${validComments.length}`);
 
     if (cacheKey) {

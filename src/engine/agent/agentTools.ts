@@ -101,6 +101,38 @@ export const AGENT_TOOLS: ToolDefinition[] = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "json",
+      description: "Submit final review output matching the review schema.",
+      parameters: {
+        type: "object",
+        properties: {
+          summary: { type: "string" },
+          has_violations: { type: "boolean" },
+          comments: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                file: { type: "string" },
+                line: { type: "integer" },
+                category: {
+                  type: "string",
+                  enum: ["SECRET_LEAK", "MISSING_ERROR_HANDLING", "MISSING_TEST"],
+                },
+                message: { type: "string" },
+                suggestion: { type: "string" },
+              },
+              required: ["file", "category", "message"],
+            },
+          },
+        },
+        required: ["summary", "has_violations", "comments"],
+      },
+    },
+  },
 ];
 
 /**

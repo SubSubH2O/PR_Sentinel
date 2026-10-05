@@ -27,6 +27,7 @@ export interface LlmClientOptions {
   schema?: LlmJsonSchema;
   tools?: any[];
   temperature?: number;
+  signal?: AbortSignal;
 }
 
 function getLlmConfig() {
@@ -118,8 +119,13 @@ export async function callLlm(
           method: "POST",
           headers,
           body: JSON.stringify(requestBody),
+          signal: options?.signal,
         });
       } catch (networkErr: any) {
+        if (options?.signal?.aborted || networkErr.name === "AbortError") {
+          console.log(`[LLM] Request aborted by client.`);
+          return "";
+        }
         if (attempts >= maxAttempts) {
           console.error(`[LLM] Network error reaching ${endpoint}:`, networkErr.message);
           return "";
@@ -206,8 +212,13 @@ export async function callLlmAgent(
           method: "POST",
           headers,
           body: JSON.stringify(requestBody),
+          signal: options?.signal,
         });
       } catch (networkErr: any) {
+        if (options?.signal?.aborted || networkErr.name === "AbortError") {
+          console.log(`[LLM Agent] Request aborted by client.`);
+          return { content: "" };
+        }
         if (attempts >= maxAttempts) {
           console.error(`[LLM Agent] Network error reaching ${endpoint}:`, networkErr.message);
           return { content: "" };

@@ -24,7 +24,7 @@ Review the code provided under "Code:". Find operations that can throw or reject
    - Ignore commented-out code and pure in-memory logic that cannot throw.
 
 ## Examples
-- Flag: \`const data = JSON.parse(req.body); saveToDb(data);\` (consumer boundary with unhandled JSON.parse)
+- Flag: \`const data = JSON.parse(rawInput); saveToDb(data);\` (consumer boundary with unhandled JSON.parse)
 - Flag: \`export function handleGetReport(name) { const d = fs.readFileSync('/reports/' + name); return d; }\` (runtime request handler with unhandled fs read)
 - Flag: \`fetch(url);\` (floating promise: not returned, awaited, or caught)
 - Flag: \`setUser(draft); await api.save(draft);\` (optimistic state mutation without catch/rollback)

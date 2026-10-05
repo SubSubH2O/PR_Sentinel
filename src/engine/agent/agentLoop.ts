@@ -3,11 +3,33 @@ import { REVIEW_SCHEMA } from "../schema.js";
 import { parseReviewResponse } from "../parser.js";
 import { callLlmAgent, type LlmMessage } from "../llmClient.js";
 import { AGENT_TOOLS, executeAgentTool, type AgentToolContext } from "./agentTools.js";
+import { verifyMissingErrorHandling } from "../astVerifier.js";
+
+function filterValidComments(
+  comments: ReviewComment[],
+  targetFile: string,
+  codeSnippet: string
+): ReviewComment[] {
+  return comments.filter((c) => {
+    if (c.file !== targetFile) return false;
+    if (c.category === "MISSING_ERROR_HANDLING") {
+      const verification = verifyMissingErrorHandling(codeSnippet, c.message, c.line);
+      if (!verification.valid) {
+        console.log(
+          `[CodeGate:${targetFile}] Discarding invalid error handling comment: "${c.message}". Reason: ${verification.reason}`
+        );
+        return false;
+      }
+    }
+    return true;
+  });
+}
 
 export interface AgentLoopOptions {
   maxTurns?: number;
   context: AgentToolContext;
   llmCaller?: typeof callLlmAgent; // Injected for unit testing / mocking
+  signal?: AbortSignal;
 }
 
 import { SYSTEM_PROMPT } from "../prompts.js";
@@ -43,6 +65,11 @@ export async function runAgentReviewLoop(
   let currentTurn = 0;
 
   while (currentTurn < maxTurns) {
+    if (options.signal?.aborted) {
+      console.log(`[AgentLoop:${file}] Loop aborted by signal.`);
+      return [];
+    }
+
     currentTurn++;
     console.log(`[AgentLoop:${file}] Turn ${currentTurn}/${maxTurns}...`);
 
@@ -52,14 +79,17 @@ export async function runAgentReviewLoop(
         name: "review_response",
         schema: REVIEW_SCHEMA,
       },
+      signal: options.signal,
     });
+
+    if (options.signal?.aborted) return [];
 
     // 1. Tool Call Turn
     if (response.toolCalls && response.toolCalls.length > 0) {
       console.log(`[AgentLoop:${file}] Agent requested ${response.toolCalls.length} tool call(s): ${response.toolCalls.map(t => t.name).join(", ")}`);
 
-      // Check if the agent submitted its final review via submitReview tool
-      const submitCall = response.toolCalls.find((tc) => tc.name === "submitReview");
+      // Check if the agent submitted its final review via submitReview or json tool
+      const submitCall = response.toolCalls.find((tc) => tc.name === "submitReview" || tc.name === "json");
       if (submitCall) {
         console.log(`[AgentLoop:${file}] Agent successfully submitted review via submitReview at turn ${currentTurn}.`);
         const rawComments = Array.isArray(submitCall.args?.comments) ? submitCall.args.comments : [];
@@ -70,7 +100,7 @@ export async function runAgentReviewLoop(
           message: c.message || "",
           suggestion: c.suggestion || "",
         }));
-        return validatedComments.filter((c) => c.file === file);
+        return filterValidComments(validatedComments, file, cleanedDiff);
       }
 
       // Append assistant's intent to call tools
@@ -118,16 +148,20 @@ export async function runAgentReviewLoop(
           name: "review_response",
           schema: REVIEW_SCHEMA,
         },
+        signal: options.signal,
       });
 
+      if (options.signal?.aborted) return [];
+
       const parsed = parseReviewResponse(finalStructuredResponse.content);
-      return parsed.filter((c) => c.file === file);
+      return filterValidComments(parsed, file, cleanedDiff);
     }
 
     break;
   }
 
   // Fallback if max turns reached without final response
+  if (options.signal?.aborted) return [];
   console.log(`[AgentLoop:${file}] Reached max turns without final output. Forcing conclusion...`);
   messages.push({
     role: "user",
@@ -139,8 +173,10 @@ export async function runAgentReviewLoop(
       name: "review_response",
       schema: REVIEW_SCHEMA,
     },
+    signal: options.signal,
   });
 
+  if (options.signal?.aborted) return [];
   const finalComments = parseReviewResponse(finalResponse.content);
-  return finalComments.filter((c) => c.file === file);
+  return filterValidComments(finalComments, file, cleanedDiff);
 }
