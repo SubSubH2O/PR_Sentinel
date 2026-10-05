@@ -1,8 +1,16 @@
 import "dotenv/config";
 
+export interface LlmToolCall {
+  id: string;
+  name: string;
+  args: Record<string, any>;
+}
+
 export interface LlmMessage {
-  role: "system" | "user" | "assistant";
-  content: string;
+  role: "system" | "user" | "assistant" | "tool";
+  content?: string | null;
+  tool_call_id?: string;
+  tool_calls?: any[];
 }
 
 export interface LlmJsonSchema {
@@ -10,8 +18,14 @@ export interface LlmJsonSchema {
   schema: Record<string, any>;
 }
 
+export interface LlmResponse {
+  content: string;
+  toolCalls?: LlmToolCall[] | undefined;
+}
+
 export interface LlmClientOptions {
   schema?: LlmJsonSchema;
+  tools?: any[];
   temperature?: number;
 }
 
@@ -59,7 +73,7 @@ export async function callLlm(
   if (options?.schema) {
     if (baseUrl.includes("groq.com")) {
       requestBody.response_format = { type: "json_object" };
-      const hasJsonWord = messages.some((m) => m.content.toLowerCase().includes("json"));
+      const hasJsonWord = messages.some((m) => typeof m.content === "string" && m.content.toLowerCase().includes("json"));
       if (!hasJsonWord) {
         finalMessages.push({
           role: "system",
@@ -75,6 +89,10 @@ export async function callLlm(
         },
       };
     }
+  }
+
+  if (options?.tools && options.tools.length > 0) {
+    requestBody.tools = options.tools;
   }
 
   requestBody.messages = finalMessages;
@@ -135,3 +153,119 @@ export async function callLlm(
     return "";
   }
 }
+
+/**
+ * Agent-aware LLM call returning both message content and any parsed tool calls.
+ */
+export async function callLlmAgent(
+  messages: LlmMessage[],
+  options?: LlmClientOptions
+): Promise<LlmResponse> {
+  const { baseUrl, apiKey, model } = getLlmConfig();
+
+  const requestBody: Record<string, any> = {
+    model,
+    messages,
+    temperature: options?.temperature ?? 0,
+  };
+
+  if (options?.tools && options.tools.length > 0) {
+    requestBody.tools = options.tools;
+  } else if (options?.schema) {
+    if (baseUrl.includes("groq.com")) {
+      requestBody.response_format = { type: "json_object" };
+    } else {
+      requestBody.response_format = {
+        type: "json_schema",
+        json_schema: {
+          name: options.schema.name,
+          schema: options.schema.schema,
+        },
+      };
+    }
+  }
+
+  const endpoint = `${baseUrl}/chat/completions`;
+
+  try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (apiKey) {
+      headers["Authorization"] = `Bearer ${apiKey}`;
+    }
+
+    let response: Response | null = null;
+    let attempts = 0;
+    const maxAttempts = 4;
+
+    while (attempts < maxAttempts) {
+      attempts++;
+      try {
+        response = await fetch(endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(requestBody),
+        });
+      } catch (networkErr: any) {
+        if (attempts >= maxAttempts) {
+          console.error(`[LLM Agent] Network error reaching ${endpoint}:`, networkErr.message);
+          return { content: "" };
+        }
+        console.warn(`[LLM Agent] Network error: ${networkErr.message}. Retrying (Attempt ${attempts}/${maxAttempts})...`);
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        continue;
+      }
+
+      if (response.status === 429) {
+        const retryAfterSec = parseFloat(response.headers.get("retry-after") || "5.0");
+        const waitMs = Math.max(4000, Math.ceil(retryAfterSec * 1000) + 1000);
+        console.log(`[LLM Agent] Hit rate limit (429). Retrying in ${(waitMs / 1000).toFixed(1)}s (Attempt ${attempts}/${maxAttempts})...`);
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        continue;
+      }
+
+      break;
+    }
+
+    if (!response || !response.ok) {
+      const err = response ? await response.text().catch(() => "") : "No response";
+      console.error(`[LLM Agent] Call failed (${response?.status ?? "unknown"}): ${err}`);
+      return { content: "" };
+    }
+
+    const data = await response.json();
+    const message = data.choices?.[0]?.message;
+    if (!message) {
+      return { content: "" };
+    }
+
+    const toolCalls: LlmToolCall[] = [];
+    if (Array.isArray(message.tool_calls)) {
+      for (const tc of message.tool_calls) {
+        let parsedArgs = {};
+        try {
+          parsedArgs = typeof tc.function?.arguments === "string" 
+            ? JSON.parse(tc.function.arguments) 
+            : (tc.function?.arguments || {});
+        } catch {
+          parsedArgs = {};
+        }
+        toolCalls.push({
+          id: tc.id || `call_${Date.now()}`,
+          name: tc.function?.name || "",
+          args: parsedArgs,
+        });
+      }
+    }
+
+    return {
+      content: message.content ?? "",
+      toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+    };
+  } catch (error: any) {
+    console.error(`[LLM Agent] Error connecting to ${endpoint}:`, error.message);
+    return { content: "" };
+  }
+}
+

@@ -13,6 +13,7 @@ import {
 import { detectSsrfAndPrivateIps } from "./ipDetector.js";
 import { callLlm } from "./llmClient.js";
 import { hashDiff, getCachedReview, setCachedReview } from "./reviewCache.js";
+import { runAgentReviewLoop } from "./agent/agentLoop.js";
 
 
 export interface ReviewOptions extends TestDetectorOptions {
@@ -150,34 +151,13 @@ export async function reviewDiff(diff: string, options?: ReviewOptions): Promise
       }
     }
 
-    console.log(`[Reviewer:Gate 4] Calling LLM review on: ${chunk.file}...`);
-    const content = await callLlm(
-      [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: userPrompt }
-      ],
-      {
-        schema: {
-          name: "review_response",
-          schema: REVIEW_SCHEMA
-        }
-      }
-    );
-
-    if (!content) {
-      console.warn(`[Reviewer:Gate 4] Empty response from LLM for ${chunk.file}.`);
-      continue;
-    }
-
-    const comments = parseReviewResponse(content);
-    // Ensure file name is accurate
-    for (const c of comments) {
-      if (!c.file || c.file === "unknown") {
-        c.file = chunk.file;
-      }
-    }
-    // Code Gate: Discard any comments on non-diff files (defense in depth)
-    const validComments = comments.filter((c) => c.file === chunk.file);
+    console.log(`[Reviewer:Gate 4] Running Agent investigation loop on: ${chunk.file}...`);
+    const validComments = await runAgentReviewLoop(chunk.file, cleanedDiff, {
+      context: {
+        getRepoFiles: options?.getRepoFiles ?? (async () => repoFiles ?? new Set<string>()),
+        getFileContent: options?.getFileContent ?? (async () => null),
+      },
+    });
     console.log(`[Reviewer:Gate 4] ${chunk.file} review complete. Valid comments: ${validComments.length}`);
 
     if (cacheKey) {

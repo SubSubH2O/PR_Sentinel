@@ -46,12 +46,11 @@ Developer opens/updates PR on GitHub
                 │      ├── Sub-Agent / Tool 3: Coverage Auditor (`verifyTestCoversDiff` with multi-format title extractor)
                 │      └── Trust Existing Tests: If repo test exists and is untouched in PR, marks satisfied (zero false positives)
                 │
-                └── Step 3D: AI Semantic Review Gate (with Context Enrichment)
-                       ├── Extract local relative imports & symbols (contextResolver)
-                       ├── In-memory path resolution against repo tree
-                       ├── Fetch up to 5 linked files & slice 50-line symbol window
-                       ├── Assemble prompt: [READ-ONLY CONTEXT] + [PR DIFF]
-                       ├── Enforce token-level REVIEW_SCHEMA via Ollama
+                └── Step 3D: Autonomous ReAct Investigation Agent Gate (runAgentReviewLoop)
+                       ├── Dynamic Tool Dispatch: [readFile, searchRepo, submitReview]
+                       ├── Multi-turn investigation loop (capped at MAX_TURNS = 3)
+                       ├── Memory state: tracks tool call requests and observations across turns
+                       ├── Enforces schema-constrained verdict on conclusion
                        ├── Code Gate: Deterministically drop any comments outside active diff
                        └── Parse validated ReviewComment[]
                 ▼

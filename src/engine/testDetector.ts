@@ -68,14 +68,21 @@ export function getCandidateTestPaths(filePath: string): string[] {
     testRoots.push(`tests/integration/${relativeSubdir}`);
   }
 
-  // Common architectural layer suffixes for multi-layer/integration tests
+  // Common architectural layer suffixes and abbreviations
   const layerSuffixes = ["", ".routes", ".controller", ".service", ".repository", ".api", ".handler"];
+  const layerAbbreviations = ["Repo", "Repository", "Service", "Controller", "Routes", "Api"];
 
   for (const root of testRoots) {
     // 1. tests/test<PascalCase>.ts (used in this project)
     candidates.add(`${root}/test${baseWithoutTest}${ext}`);
     candidates.add(`${root}/test${pascalName}${ext}`);
     candidates.add(`${root}/test${pascalStem}${ext}`);
+
+    // Layer variations: testReflectionsRepo.ts, testUserSvc.ts
+    for (const abbr of layerAbbreviations) {
+      candidates.add(`${root}/test${pascalStem}${abbr}${ext}`);
+      candidates.add(`${root}/${stem}.${abbr.toLowerCase()}.test${ext}`);
+    }
 
     // 2. tests/<name>.test.ts & spec.ts
     candidates.add(`${root}/${baseName}${ext}`);
@@ -364,12 +371,17 @@ export function isDedicatedTestFile(sourceFile: string, testFile: string): boole
   const sourceExt = path.extname(sourceFile);
   const sourceBase = path.basename(sourceFile, sourceExt);
   const sourceClean = sourceBase.replace(/^test/i, "").toLowerCase();
+  const sourceStem = (sourceBase.split(".")[0] || sourceBase).replace(/^test/i, "").toLowerCase();
 
   const testExt = path.extname(testFile);
   const testBase = path.basename(testFile, testExt);
   const testClean = testBase.replace(/^test/i, "").replace(/\.(test|spec)$/i, "").toLowerCase();
 
-  return Boolean(sourceClean && testClean && sourceClean === testClean);
+  if (!sourceClean || !testClean) return false;
+  if (sourceClean === testClean) return true;
+
+  // Stem matching (e.g. reflections.repository -> testReflectionsRepo)
+  return testClean.startsWith(sourceStem) || testClean.includes(sourceStem);
 }
 
 /**
@@ -533,6 +545,9 @@ export async function runTestOrchestrator(
       // 2. Behavioral code change: verify touched test diff actually covers the change
       const testChunk = chunks.find((c) => c.file === touchedTest);
       if (testChunk) {
+        if (isDedicatedTestFile(chunk.file, touchedTest)) {
+          continue;
+        }
         const coverage = await verifyTestCoversDiff(chunk.rawDiff, testChunk.rawDiff);
         if (!coverage.coversChanges) {
           comments.push({
