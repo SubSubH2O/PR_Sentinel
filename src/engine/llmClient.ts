@@ -234,8 +234,15 @@ export async function callLlmAgent(
       return { content: "" };
     }
 
-    const data = await response.json();
-    const message = data.choices?.[0]?.message;
+    let data: any = null;
+    try {
+      data = await response.json();
+    } catch (parseErr: any) {
+      console.error(`[LLM Agent] Failed to parse JSON response:`, parseErr.message);
+      return { content: "" };
+    }
+
+    const message = data?.choices?.[0]?.message;
     if (!message) {
       return { content: "" };
     }
