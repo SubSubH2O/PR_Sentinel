@@ -12,7 +12,7 @@ PR Sentinel is an automated GitHub Pull Request pre-review bot built with TypeSc
 - **Missing Test Detection**: Flags newly added logic files lacking unit test suites, with a targeted micro-LLM gate to verify real behavioral modifications vs cosmetic changes.
 - **Cross-File Context Enrichment**: Parses local relative imports touched in the PR diff, fetches linked dependencies from the repository file tree in RAM, and extracts a 50-line symbol window to give the reviewer cross-file awareness.
 - **Strict Code Gate**: Enforces read-only rules in prompt instructions and deterministically drops any comments targeting unmodified reference files, preventing hallucinated phantom comments.
-- **Universal LLM Support**: OpenAI-compatible client allows zero-code switching between local Ollama (`qwen2.5-coder:3b`), OpenAI (`gpt-4o-mini`), Google Gemini, Groq, or DeepSeek via `.env`.
+- **Universal LLM Support**: OpenAI-compatible client allows zero-code switching between local Ollama (`qwen2.5-coder:7b-instruct-q3_K_M`), OpenAI (`gpt-4o-mini`), Google Gemini, Groq, or DeepSeek via `.env`.
 - **Timing-Safe Webhook Receiver**: Built with Express and `crypto.timingSafeEqual` on raw byte buffers to eliminate HMAC SHA-256 whitespace timing attacks.
 
 ---
@@ -63,7 +63,7 @@ PR Sentinel is an automated GitHub Pull Request pre-review bot built with TypeSc
 
 - Node.js v20+
 - [Gitleaks](https://github.com/gitleaks/gitleaks) installed (`brew install gitleaks` on macOS)
-- [Ollama](https://ollama.ai) running locally with `qwen2.5-coder:3b` (or a cloud LLM API key)
+- [Ollama](https://ollama.ai) running locally with `qwen2.5-coder:7b-instruct-q3_K_M` (or a cloud LLM API key)
 
 ### Installation
 
@@ -91,7 +91,7 @@ GITHUB_TOKEN=ghp_your_github_personal_access_token
 # LLM Configuration (Default: Local Ollama)
 LLM_BASE_URL=http://localhost:11434/v1
 LLM_API_KEY=ollama
-LLM_MODEL=qwen2.5-coder:3b
+LLM_MODEL=qwen2.5-coder:7b-instruct-q3_K_M
 
 # To switch to OpenAI:
 # LLM_BASE_URL=https://api.openai.com/v1

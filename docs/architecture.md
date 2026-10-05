@@ -8,7 +8,7 @@ PR Sentinel is an automated GitHub Pull Request pre-review agent built with Type
 ## 2. Technology Stack & Justification
 - **Runtime**: Node.js (v20+) with TypeScript (static type checking for webhook payloads and review contracts).
 - **Security Engine**: Gitleaks CLI (native Go binary piped via `child_process` for 160+ industry token signatures & entropy checks in <30ms).
-- **Inference Engine**: Configurable LLM interface (Local Ollama running `qwen2.5-coder:3b` with token-level JSON schema enforcement; cloud models via API in production).
+- **Inference Engine**: Configurable LLM interface (Local Ollama running `qwen2.5-coder:7b-instruct-q3_K_M` with token-level JSON schema enforcement; cloud models via API in production).
 - **GitHub Integration**: `@octokit/rest` & `@octokit/webhooks` (official GitHub API SDK).
 - **Transport / Webhooks**: Express.js with HMAC SHA-256 signature verification.
 - **Testing**: Test runner scripts executed via `tsx` against synthetic diff fixtures.
