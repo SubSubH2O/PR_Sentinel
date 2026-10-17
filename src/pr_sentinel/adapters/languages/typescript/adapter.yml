@@ -1,0 +1,21 @@
+language: typescript
+extensions: [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]
+testFilePatterns: ["*.test.ts", "*.spec.ts", "*.test.tsx", "*.spec.tsx", "*.test.js", "*.spec.js"]
+skipMarkers: [".skip(", "xit(", "xdescribe("]
+assertionPatterns: ["expect(", "assert(", "should."]
+mockPatterns: ["jest.mock", "vi.mock", "sinon."]
+supports: [ast_test_check, async_check]
+logicNodeTypes:
+  - function_declaration
+  - arrow_function
+  - function_expression
+  - if_statement
+  - for_statement
+  - for_in_statement
+  - while_statement
+  - call_expression
+  - binary_expression
+  - try_statement
+  - throw_statement
+  - return_statement
+  - switch_statement

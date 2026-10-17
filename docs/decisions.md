@@ -260,3 +260,37 @@
 * **Rationale**:
   - Shifts the system from a static prompt pipeline to a true agent that can verify hypotheses before posting comments.
   - Slashes false-positive review comments with minimal, controlled token overhead.
+
+---
+
+## ADR-016: Local Model Quantization Strategy for Low-Memory Hosts (Q3_K_M over Q4/3B)
+* **Date**: 2026-10-06
+* **Decision**: Adopt `qwen2.5-coder:7b-instruct-q3_K_M` as the default local Ollama model for development and CI testing on Apple Silicon (8GB-16GB RAM) environments.
+* **Context & Problem**:
+  - `qwen2.5-coder:3b` lacked multi-turn reasoning capacity and dumped raw NDJSON strings rather than adhering to structured tool protocols.
+  - `qwen2.5-coder:7b` (default `Q4_K_M`, 4.7 GB) triggered severe macOS unified memory pressure and SSD swapping, causing the pipeline run to drag out to ~186 seconds.
+* **Alternatives Considered**:
+  1. *Stick to Cloud-Only (Groq)*: Fast (~5s), but free-tier 8,000 TPM limit causes 429 rate limit backoffs on rapid evaluation suites and requires internet access.
+  2. *Revert to 3B Model*: Fast, but frequently fails logic reasoning gates and tool calling standards.
+  3. *7B Q4_K_M*: High accuracy, but memory cliff on 8GB machines causes a 25x bandwidth drop due to disk swap thrashing.
+* **Rationale**:
+  - `Q3_K_M` (3.8 GB) stays within physical RAM on an 8GB Mac, reducing end-to-end integration test execution by ~46 seconds (25% speedup: 186s -> 140s).
+  - Retains 100% gate pass rate and full tool-calling adherence without degrading defect detection precision.
+
+---
+
+## ADR-017: Migration to Python & AST-First Blackboard Architecture with Completion Gate
+* **Date**: 2026-10-17
+* **Decision**: Rewrite the PR review engine in Python 3.11 (FastAPI, Pydantic v2, Tree-sitter) adopting a staged Blackboard state machine and a code-enforced Completion Gate:
+  1. **Strict Separation of Concerns**: "The AI chooses, code guarantees." The AI orchestrator selects the order of work and calls read-only tools, but pure code evaluates the completion gate before allowing `finish()`.
+  2. **Read-Only Agents & Deterministic Formatting**: Agents return structured JSON schemas with typed decision fields and a single sanitized `<reflection>` field. Agents never produce markdown comments; the orchestrator renders comments from a fixed template.
+  3. **Multi-Language Architecture**: Language-specific logic is abstracted into `languages/<lang>/` adapters (`adapter.yml`, Tree-sitter `.scm` queries, and prompt snippets). Core pipeline, blackboard, and completion gate remain language-agnostic.
+  4. **Pydantic v2 Schema Enforcement**: Enforces constrained decoding and structured output validation natively, eliminating runtime schema failures from small local models.
+  5. **Restart Safety**: Comments carry hidden HTML markers (`<!-- prbot:fp=... -->`) allowing the in-memory `prState` to be rebuilt on restart without requiring an external database.
+* **Alternatives Considered**:
+  1. *Stay in TypeScript*: Rejected. Pydantic v2 provides superior constrained decoding, data modeling, and seamless interop with modern Python AI evaluation tooling.
+  2. *LangChain / LangGraph Frameworks*: Rejected. The agents are lightweight single-call JSON transformers. Custom tool dispatching and completion gates keep the execution stack transparent, fast, and debuggable.
+* **Rationale**:
+  - Eliminates the unpredictability and runaway loops of free-form ReAct loops while retaining the strategic reasoning benefits of an agentic orchestrator.
+  - Provides a clean, interview-grade architecture demonstrating disciplined AI systems engineering.
+

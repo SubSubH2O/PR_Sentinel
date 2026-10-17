@@ -17,3 +17,4 @@ env/
 # OS & Logs
 *.log
 .DS_Store
+*.egg-info/
