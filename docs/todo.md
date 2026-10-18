@@ -19,14 +19,15 @@
 - [x] Tool: `finish`
 - [x] Phase 1 AI Orchestrator loop (autonomous driver with step cap & gate rejection fuse)
 
-## Phase 2: Deterministic Post-Processor & Posting (Next Up)
-- [ ] Deduplication against persistent `prState.posted` (prevent repeat comments)
-- [ ] Comment resolution (mark resolved when previous finding is fixed)
-- [ ] Deterministic comment renderer (from fixed markdown template, never free-text LLM)
-- [ ] Final result logic (`CLEAN`, `FINDINGS`, `SILENT`)
-- [ ] GitHub API integration (`createReview`)
+## Phase 2: Deterministic Post-Processor & Posting (Complete)
+- [x] Deduplication against persistent `prState.posted` (prevent repeat comments via bug fingerprint)
+- [x] Comment resolution (mark resolved when previous finding is fixed in subsequent commit)
+- [x] Deterministic comment renderer (with hidden HTML fingerprint markers)
+- [x] Final result logic (`CLEAN`, `FINDINGS`, `SILENT`) with commit status badge states
+- [x] Audit disclosure footer for skipped/incomplete files (ADR-019)
+- [x] Unit test suite covering all Phase 2 post-processing scenarios (5 tests)
 
-## Phase 3: Webhook Server & E2E Validation
+## Phase 3: Webhook Server & E2E Validation (Next Up)
 - [ ] FastAPI webhook endpoint with HMAC signature validation
 - [ ] Restart safety (reconstruct `prState` from hidden comment markers)
 - [ ] E2E integration test against synthetic PR fixtures
