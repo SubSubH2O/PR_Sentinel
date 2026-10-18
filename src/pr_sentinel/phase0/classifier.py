@@ -65,5 +65,15 @@ def classify_by_rules(file: PRFile) -> Optional[SkippedFile | NonLogicFile]:
     if suffix in ASSET_EXTENSIONS:
         return NonLogicFile(path=file.path, by="rule")
 
+    # 5. Test files are non-logic (they provide tests, but do not require tests)
+    path_lower = file.path.lower()
+    if (
+        "test" in path_lower
+        or "spec" in path_lower
+        or file_name.startswith("test_")
+        or file_name.endswith(("_test.py", ".test.ts", ".spec.ts", ".test.js", ".spec.js"))
+    ):
+        return NonLogicFile(path=file.path, by="rule")
+
     # Pass to AST inspection
     return None

@@ -9,6 +9,8 @@ PATTERNS = {
     "aws_key": re.compile(r"\b(AKIA[0-9A-Z]{16})\b"),
     "github_token": re.compile(r"\b(gh[pousr]_[A-Za-z0-9_]{36,255})\b"),
     "openai_key": re.compile(r"\b(sk-[A-Za-z0-9_-]{20,})\b"),
+    "stripe_key": re.compile(r"\b(sk_(?:live|test)_[0-9a-zA-Z]{24,})\b"),
+    "slack_token": re.compile(r"\b(xox[baprs]-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]*)\b"),
     "private_key": re.compile(r"-----BEGIN [A-Z ]+ PRIVATE KEY-----"),
 }
 

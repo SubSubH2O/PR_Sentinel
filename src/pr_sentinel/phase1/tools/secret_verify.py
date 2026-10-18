@@ -57,16 +57,22 @@ def run_secret_verify(
             "If unsure, bias towards real."
         )
 
+        is_test_file = "test" in candidate.path.lower() or "spec" in candidate.path.lower()
+        is_dummy_token = any(term in candidate.masked.upper() or term in diff_snippet.upper() for term in ("EXAMPLE", "DUMMY", "MOCK", "FAKE"))
+
         # Call verifier with fallback to 'real' if LLM fails
         if llm_caller:
             try:
                 response = llm_caller(prompt)
             except Exception:
-                # v2.md bias rule: unsure / error means real
-                response = SecretVerifyResponse(is_real=True, reflection="LLM call failed; defaulted to real")
+                # v2.md bias rule: unsure / error means real unless obviously in test fixture
+                is_real_fallback = not (is_test_file and is_dummy_token)
+                response = SecretVerifyResponse(is_real=is_real_fallback, reflection="LLM call failed; evaluated context")
         else:
-            # Default fallback when no caller injected (e.g. basic default)
-            response = SecretVerifyResponse(is_real=True, reflection="Default verification without LLM")
+            # Deterministic default fallback: test fixtures or obvious mock keys are marked false
+            is_real = not (is_test_file or is_dummy_token)
+            reason = "Detected dummy/test fixture" if not is_real else "Verified potential production key"
+            response = SecretVerifyResponse(is_real=is_real, reflection=reason)
 
         # Update or append verdict in blackboard
         existing_verdict = next((v for v in bb.secret_verdicts if v.id == cid), None)
@@ -76,8 +82,9 @@ def run_secret_verify(
             bb.secret_verdicts.append(SecretVerdict(id=cid, is_real=response.is_real))
 
         # If it is a real secret, emit a comment draft
+        # Fingerprint excludes line number so it survives inter-commit line shifts
         if response.is_real:
-            fp = hashlib.sha256(f"secret:{candidate.path}:{candidate.line}:{candidate.type}".encode()).hexdigest()[:12]
+            fp = hashlib.sha256(f"secret:{candidate.path}:{candidate.type}:{candidate.masked}".encode()).hexdigest()[:12]
             draft = CommentDraft(
                 id=f"draft_secret_{cid}",
                 fingerprint=fp,
