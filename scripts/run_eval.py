@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from src.pr_sentinel.llm.ollama import OllamaClient
 from src.pr_sentinel.models.blackboard import PRMeta
 from src.pr_sentinel.models.state import PRState
 from src.pr_sentinel.phase0.runner import run_phase0
@@ -12,7 +13,7 @@ from src.pr_sentinel.phase1.orchestrator import run_orchestrator
 from src.pr_sentinel.phase2.runner import run_phase2
 
 
-def evaluate_single_commit(scenario: dict) -> dict:
+def evaluate_single_commit(scenario: dict, dispatcher=None, tool_callers=None) -> dict:
     meta = PRMeta(
         pr_id=100,
         base="main",
@@ -24,7 +25,7 @@ def evaluate_single_commit(scenario: dict) -> dict:
     bb, _ = run_phase0(meta, scenario["files"])
 
     # Phase 1
-    bb, is_completed = run_orchestrator(bb)
+    bb, is_completed = run_orchestrator(bb, dispatcher=dispatcher, tool_callers=tool_callers)
 
     # Phase 2
     output = run_phase2(bb, is_phase1_completed=is_completed)
@@ -74,7 +75,7 @@ def evaluate_single_commit(scenario: dict) -> dict:
     }
 
 
-def evaluate_multi_commit(scenario: dict) -> dict:
+def evaluate_multi_commit(scenario: dict, dispatcher=None, tool_callers=None) -> dict:
     pr_id = 200
     state = PRState(pr_id=pr_id)
     step_results = []
@@ -91,7 +92,7 @@ def evaluate_multi_commit(scenario: dict) -> dict:
         bb, _ = run_phase0(meta, commit_data["files"])
 
         # Phase 1
-        bb, is_completed = run_orchestrator(bb)
+        bb, is_completed = run_orchestrator(bb, dispatcher=dispatcher, tool_callers=tool_callers)
 
         # Phase 2 (reusing persistent state)
         output = run_phase2(bb, is_phase1_completed=is_completed, state=state)
@@ -136,8 +137,19 @@ def main():
     with open(dataset_path) as f:
         scenarios = json.load(f)
 
+    is_live = "--live" in sys.argv
+    mode_label = "LIVE OLLAMA MODEL (qwen2.5-coder)" if is_live else "DETERMINISTIC OFFLINE"
+    
+    if is_live:
+        client = OllamaClient()
+        dispatcher = client.get_dispatcher()
+        tool_callers = client.get_tool_callers()
+    else:
+        dispatcher = None
+        tool_callers = None
+
     print("\n" + "=" * 80)
-    print("🛡️  PR SENTINEL EVALUATION HARNESS (Phase 0 -> Phase 1 -> Phase 2)")
+    print(f"🛡️  PR SENTINEL EVALUATION HARNESS [{mode_label}]")
     print("=" * 80)
 
     start_time = time.time()
@@ -146,12 +158,12 @@ def main():
 
     for sc in scenarios:
         if sc.get("type") == "single_commit":
-            res = evaluate_single_commit(sc)
+            res = evaluate_single_commit(sc, dispatcher=dispatcher, tool_callers=tool_callers)
             single_results.append(res)
             status_icon = "✅" if res["result_matched"] and res["fn"] == 0 and res["fp"] == 0 else "❌"
             print(f"[{status_icon}] {sc['id']:<35} Result: {res['predicted_result']:<8} (Exp: {res['expected_result']:<8}) TP:{res['tp']} FP:{res['fp']} FN:{res['fn']}")
         elif sc.get("type") == "multi_commit":
-            res = evaluate_multi_commit(sc)
+            res = evaluate_multi_commit(sc, dispatcher=dispatcher, tool_callers=tool_callers)
             multi_results.append(res)
             status_icon = "✅" if res["all_passed"] else "❌"
             print(f"[{status_icon}] {sc['id']:<35} (Multi-Commit Continuous Lifecycle: {'PASSED' if res['all_passed'] else 'FAILED'})")

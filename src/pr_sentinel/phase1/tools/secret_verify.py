@@ -57,21 +57,29 @@ def run_secret_verify(
             "If unsure, bias towards real."
         )
 
-        is_test_file = "test" in candidate.path.lower() or "spec" in candidate.path.lower()
-        is_dummy_token = any(term in candidate.masked.upper() or term in diff_snippet.upper() for term in ("EXAMPLE", "DUMMY", "MOCK", "FAKE"))
+        has_mock_indicator = any(
+            term in candidate.masked.upper() or term in diff_snippet.upper()
+            for term in ("EXAMPLE", "DUMMY", "MOCK", "FAKE", "SAMPLE", "FIXTURE", "TEST_KEY")
+        )
+        is_sandbox_token = "sk_test_" in diff_snippet
+
+        # Secrets in test files are ONLY safe if they have explicit mock/dummy indicators
+        is_safe_dummy = has_mock_indicator or is_sandbox_token
 
         # Call verifier with fallback to 'real' if LLM fails
         if llm_caller:
             try:
                 response = llm_caller(prompt)
             except Exception:
-                # v2.md bias rule: unsure / error means real unless obviously in test fixture
-                is_real_fallback = not (is_test_file and is_dummy_token)
-                response = SecretVerifyResponse(is_real=is_real_fallback, reflection="LLM call failed; evaluated context")
+                # v2.md bias rule: unsure / error means real unless explicitly a dummy
+                response = SecretVerifyResponse(
+                    is_real=not is_safe_dummy,
+                    reflection="LLM call failed; evaluated mock indicators",
+                )
         else:
-            # Deterministic default fallback: test fixtures or obvious mock keys are marked false
-            is_real = not (is_test_file or is_dummy_token)
-            reason = "Detected dummy/test fixture" if not is_real else "Verified potential production key"
+            # Deterministic default fallback: real unless explicitly safe dummy
+            is_real = not is_safe_dummy
+            reason = "Detected mock/dummy placeholder" if not is_real else "Potential production key"
             response = SecretVerifyResponse(is_real=is_real, reflection=reason)
 
         # Update or append verdict in blackboard

@@ -332,3 +332,18 @@
   2. *Silent failure without disclosure*: Rejected. Risks developers assuming uninspected files are safe.
 * **Rationale**:
   - Aligns with production GitHub App best practices: silent status checks for execution state, conversational comments only for real defects.
+
+---
+
+## ADR-020: Dependency Inversion for LLM Providers & Metadata-Driven Tool Registry
+* **Date**: 2026-10-19
+* **Decision**: Refactor Phase 1 Orchestrator to follow the Dependency Inversion Principle and establish a metadata-driven tool registry:
+  1. **Strict Core Independence**: `src/pr_sentinel/phase1/orchestrator.py` has zero imports of HTTP clients (`httpx`), Ollama, or vendor SDKs. It depends strictly on abstract Protocols (`Dispatcher`, `SecretVerifier`, `FileClassifier`, `DraftJudge`).
+  2. **Metadata-Driven Tool Registry**: Tools are registered in `TOOL_REGISTRY` using `ToolDefinition(name, fn, requires_llm)`. The orchestrator inspects `tool_def.requires_llm` at runtime to inject semantic LLM callers without string matching.
+  3. **Isolated Provider Layer**: Vendor-specific integrations reside exclusively in `src/pr_sentinel/llm/` (e.g., `OllamaClient`). Switching providers (e.g., to Anthropic Claude or OpenAI) requires adding a single client file in `llm/` with zero modifications to the review engine.
+  4. **Explicit Verification of Secrets in Test Files**: Discarded blanket exclusion of test files for secret detection. Secrets in test files are only considered benign if explicit mock/dummy indicators (`EXAMPLE`, `DUMMY`, `MOCK`, `sk_test_`) are present. High-entropy credentials in test files are flagged as blockers.
+* **Alternatives Considered**:
+  1. *Hardcoded vendor client inside orchestrator*: Rejected. Couples core PR review logic to a specific model provider.
+  2. *Runtime key matching for tool callers*: Rejected. Fragile and error-prone as the toolset expands.
+* **Rationale**:
+  - Ensures production-grade extensibility, testability, and adherence to clean architectural separation of concerns.

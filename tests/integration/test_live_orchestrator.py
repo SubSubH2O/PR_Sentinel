@@ -2,9 +2,9 @@ import os
 import httpx
 import pytest
 
+from src.pr_sentinel.llm.ollama import OllamaClient
 from src.pr_sentinel.models.blackboard import PRMeta
 from src.pr_sentinel.phase0.runner import run_phase0
-from src.pr_sentinel.phase1.llm_dispatcher import create_ollama_dispatcher
 from src.pr_sentinel.phase1.orchestrator import run_orchestrator
 
 
@@ -59,15 +59,20 @@ def test_live_ollama_orchestrator_loop():
     # Run Phase 0
     bb, _ = run_phase0(meta, raw_files)
 
-    # Attach live Ollama dispatcher
-    dispatcher = create_ollama_dispatcher(
+    # Attach live Ollama client (both orchestrator dispatcher and semantic tool callers)
+    client = OllamaClient(
         base_url=os.getenv("LLM_BASE_URL", "http://localhost:11434/v1"),
         model=os.getenv("LLM_MODEL", "qwen2.5-coder:7b-instruct-q3_K_M"),
         timeout=30.0,
     )
 
-    # Run Orchestrator with the real model
-    bb, is_completed = run_orchestrator(bb, dispatcher=dispatcher, max_steps=15)
+    # Run Orchestrator with both the real dispatcher and real sub-tool callers
+    bb, is_completed = run_orchestrator(
+        bb,
+        dispatcher=client.get_dispatcher(),
+        tool_callers=client.get_tool_callers(),
+        max_steps=15,
+    )
 
     # Verify that the live model drove the system to completion
     assert is_completed is True
