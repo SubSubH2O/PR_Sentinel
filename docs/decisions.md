@@ -294,3 +294,41 @@
   - Eliminates the unpredictability and runaway loops of free-form ReAct loops while retaining the strategic reasoning benefits of an agentic orchestrator.
   - Provides a clean, interview-grade architecture demonstrating disciplined AI systems engineering.
 
+
+---
+
+## ADR-018: Phase 1 Deterministic Completion Gate & AI Orchestrator Loop
+* **Date**: 2026-10-18
+* **Decision**: Implement the Phase 1 AI Orchestrator loop around a code-enforced, 8-rule Completion Gate and 10 single-purpose tools:
+  1. **Dual Safety Fuses**: Hard-capped step budget (`max(20, 5 * file_count)`) and maximum 3 gate rejections. If either fuse trips, the run immediately terminates and defaults to `SILENT` (printing to server terminal, never posting false `CLEAN` or error noise to GitHub).
+  2. **Diff AST Sanitization**: Raw unified diffs are sanitized (`extract_code_from_diff`) before AST parsing to prevent diff headers (`@@ ... @@`) from confusing language parsers (e.g. Python treating `@@` as a decorator).
+  3. **Strict Stage-Differentiated Bias**:
+     - Secret verification: Unsure/timeout defaults to `is_real: True` (safety first).
+     - Role classification & Judge: Unsure/timeout defaults to `drop` / `supplier` (silent bias; avoids nagging developers with false defects).
+  4. **Tool Isolation & Pydantic Validation**: All blackboard mutations occur strictly via validated tool outputs; orchestrator models only see compact summaries.
+* **Alternatives Considered**:
+  1. *Posting error messages to GitHub PR on bot crashes*: Rejected. Clutters PR discussion threads, alarms developers with internal bot stacktraces, and creates negative developer experience.
+  2. *Allowing unverified test claims*: Rejected. Tests mapped by LLM must be confirmed via Tree-sitter import queries before `CoveredFile` is granted.
+* **Rationale**:
+  - Delivers a robust, deterministic guarantee that every PR file is verified according to language capabilities.
+  - Ensures zero false "clean" approvals and zero error spam.
+
+---
+
+## ADR-019: Dual-Channel GitHub Feedback & Incomplete Analysis Disclosure
+* **Date**: 2026-10-18
+* **Decision**: Adopt a dual-channel feedback model separating lightweight run status from conversational review comments:
+  1. **Dual-Channel Reporting**:
+     - **GitHub Commit Status API (`pr-sentinel/review`)**: Updated on every commit (`pending` -> `success` / `failure` / `error`). Provides proof of execution and branch protection compatibility without sending notification emails or polluting the PR discussion timeline.
+     - **PR Review Comments**: Reserved exclusively for actionable code findings (secrets, missing tests, unhandled async).
+  2. **Audit Disclosure Footer**:
+     - When `result == FINDINGS`, if any files failed, timed out, or were truncated, the review body includes an explicit disclosure footer:
+       `⚠️ Note: Automated checks were incomplete or skipped for: [files]. Please review manually.`
+     - Prevents automation bias where developers falsely assume unmentioned files were verified clean.
+  3. **Circuit Breaker on Consecutive Failures**:
+     - If the analysis pipeline encounters 5 consecutive failures or trips safety fuses, immediately halt execution and update the commit status to `state="error"` (`"Incomplete check: analysis failed on <file>"`). Never dump raw server stacktraces or crash comments into the PR discussion.
+* **Alternatives Considered**:
+  1. *Always posting a comment on every push (including clean runs and failures)*: Rejected. Floods PR timelines and triggers notification fatigue across Slack and email.
+  2. *Silent failure without disclosure*: Rejected. Risks developers assuming uninspected files are safe.
+* **Rationale**:
+  - Aligns with production GitHub App best practices: silent status checks for execution state, conversational comments only for real defects.
