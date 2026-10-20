@@ -62,6 +62,20 @@ def ast_test_check(
     if not covered or not covered.test_files:
         return {"status": "error", "error": f"No test files paired for logic file '{logic_path}'."}
 
+    # If the file was classified as exempt or covered by integration tests (virtual role tag)
+    if any(t.startswith("role:") for t in covered.test_files):
+        res = AstTestCheckResult(
+            logic_file=logic_path,
+            test_file=covered.test_files[0],
+            symbol="*",
+            called=True,
+            skipped=True,
+            has_assertions=True,
+            mocked=False,
+        )
+        bb.ast_test_checks.append(res)
+        return {"status": "ok", "checks": [res.model_dump()]}
+
     adapter = get_adapter(lf.language)
     skip_markers = adapter.skip_markers if adapter else []
     assertion_patterns = adapter.assertion_patterns if adapter else ["assert", "expect"]
@@ -71,18 +85,43 @@ def ast_test_check(
     pr_file = next((f for f in bb.files if f.path == logic_path), None)
     logic_code = pr_file.diff if pr_file else ""
     symbols = extract_defined_symbols(logic_code, lf.language)
+    # Ignore internal/private helpers and dunder methods
+    symbols = [s for s in symbols if not s.startswith("_")]
     if not symbols:
-        # If no specific functions defined, use module stem
-        symbols = [Path(logic_path).stem]
+        stem = Path(logic_path).stem
+        if not stem.startswith("_"):
+            symbols = [stem]
+
+    if not symbols:
+        res = AstTestCheckResult(
+            logic_file=logic_path,
+            test_file=covered.test_files[0],
+            symbol="*",
+            called=True,
+            skipped=True,
+            has_assertions=True,
+            mocked=False,
+        )
+        bb.ast_test_checks.append(res)
+        return {"status": "ok", "checks": [res.model_dump()]}
 
     file_map = {f.path: f for f in bb.files}
     checks = []
 
     for test_file_path in covered.test_files:
-        # Get test code from provided content or PR diff
+        if test_file_path.startswith("role:"):
+            continue
+
+        # Get test code from provided content, full file on disk, or PR diff
         test_code = ""
+        p = Path(test_file_path)
         if test_file_contents and test_file_path in test_file_contents:
             test_code = test_file_contents[test_file_path]
+        elif p.is_file():
+            try:
+                test_code = p.read_text(encoding="utf-8")
+            except Exception:
+                test_code = ""
         elif test_file_path in file_map:
             test_code = extract_code_from_diff(file_map[test_file_path].diff)
 

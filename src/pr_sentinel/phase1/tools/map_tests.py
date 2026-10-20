@@ -128,7 +128,11 @@ def map_tests(
 
     # 1. Search candidate test files in the PR files (prefer full file on disk)
     for f in bb.files:
-        if "test" in f.path.lower() or "spec" in f.path.lower():
+        is_test_dir = f.path.startswith("tests/") or f.path.startswith("test/")
+        is_test_name = Path(f.path).name.startswith("test_") or Path(f.path).name.endswith(
+            ("_test.py", ".spec.ts", ".test.ts", ".spec.js", ".test.js")
+        )
+        if (is_test_dir or is_test_name) and not f.path.startswith("src/"):
             p = Path(f.path)
             if p.is_file():
                 try:

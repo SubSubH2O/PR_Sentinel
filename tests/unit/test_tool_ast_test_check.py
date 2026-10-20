@@ -83,3 +83,70 @@ def test_ast_test_check_requires_supports_flag():
     res = ast_test_check(bb, "src/calc.py")
     assert res["status"] == "error"
     assert "does not support ast_test_check" in res["error"]
+
+
+def test_ast_test_check_skips_virtual_roles():
+    bb = _setup_bb_for_ast_test_check()
+    bb.covered_files[0].test_files = ["role:script"]
+
+    res = ast_test_check(bb, "src/calc.py")
+    assert res["status"] == "ok"
+    assert len(bb.ast_test_checks) == 1
+    assert bb.ast_test_checks[0].skipped is True
+    assert len(bb.comment_drafts) == 0
+
+
+def test_ast_test_check_ignores_private_symbols():
+    meta = PRMeta(pr_id=1, base="main", head="feat", head_sha="111", author="dev")
+    bb = BlackBoard(
+        meta=meta,
+        files=[
+            PRFile(
+                path="src/util.py",
+                status="modified",
+                blob_sha="aaa",
+                diff="""@@ -0,0 +1,6 @@
++def public_func():
++    return _internal_helper()
++def _internal_helper():
++    return 42
++""",
+                language="python",
+            ),
+            PRFile(
+                path="tests/test_util.py",
+                status="modified",
+                blob_sha="bbb",
+                diff="""@@ -0,0 +1,3 @@
++from src.util import public_func
++def test_public():
++    assert public_func() == 42
++""",
+                language="python",
+            ),
+        ],
+        logic_files=[
+            LogicFile(
+                path="src/util.py",
+                by="ast",
+                language="python",
+                supports=["ast_test_check"],
+            )
+        ],
+        covered_files=[
+            CoveredFile(
+                logic_file="src/util.py",
+                test_files=["tests/test_util.py"],
+                mapped_by="import",
+                verified_by_ast=True,
+            )
+        ],
+    )
+
+    res = ast_test_check(bb, "src/util.py")
+    assert res["status"] == "ok"
+    # Only public_func should be checked; _internal_helper ignored
+    checked_symbols = [c.symbol for c in bb.ast_test_checks]
+    assert "public_func" in checked_symbols
+    assert "_internal_helper" not in checked_symbols
+    assert len(bb.comment_drafts) == 0

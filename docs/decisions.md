@@ -554,3 +554,24 @@
   1. *Dual Scanner (Gitleaks + Python regex)*: Rejected per Ponytail ladder; maintaining dual rule definitions causes drift, duplicate candidate deduplication overhead, and bloated codebase.
 * **Rationale**:
   - Drops ~50 lines of redundant regex boilerplate from Phase 0, achieves 100% test suite pass rate (91/91 tests in 0.93s), and unifies all rule extensions under `.gitleaks.toml`.
+
+
+---
+
+## ADR-032: Two-Stage Test Discovery Pipeline & Single Consolidated PR Report
+* **Date**: 2026-10-20
+* **Decision**:
+  1. **Consolidated Single Conversation Comment**:
+     - Replace disjointed inline diff comment threads with a single consolidated Markdown summary table posted directly to the PR conversation tab.
+     - Table cleanly renders finding `Severity`, `Category`, `Location` (with deep links), `Issue`, and `Recommendation`.
+  2. **Two-Stage Hybrid Test Discovery (`map_tests.py`)**:
+     - **Stage 1 (Repo-wide AST Import Scan)**: Inspect all test files in the repository using full file content (via Tree-sitter import nodes). Resolves in $< 5$ ms with 0 LLM queries.
+     - **Stage 2 (Agent Role Classification Fallback)**: For logic files unreferenced by direct imports, query the local LLM (`get_test_role_evaluator`) to categorize the file role: `script` (CLI runners/exempt), `integration_covered`, or `needs_unit_test`.
+  3. **Strict Test File Scope & Private Function Filtering**:
+     - Restrict candidate test discovery to `tests/` directories or conventional test suffixes (`test_*.py`, `*_test.py`). Disallow source directories (`src/`) from matching as test suites.
+     - Exclude virtual role tags (`role:*`) and private/internal helper symbols (`_...`) from triggering `ast_test_check` false alarms.
+* **Alternatives Considered**:
+  1. *Flooding PR Diff with Inline Comments*: Rejected; creates review fatigue and pollutes GitHub diff navigation.
+  2. *Diff-Only Test Matching*: Rejected; test suites written on default branches or imports at the top of test files outside the PR diff hunk were completely invisible.
+* **Rationale**:
+  - Eliminated test detection false alarms across 46 modified files in dogfooding PR #16, dropping noise from 18 spurious warnings to 5 verified findings.

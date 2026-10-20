@@ -53,7 +53,6 @@ def evaluate_benchmark(
     tool_callers = None
     if is_live:
         client = OllamaClient()
-        dispatcher = client.get_dispatcher()
         tool_callers = client.get_tool_callers()
 
     start_time = time.time()

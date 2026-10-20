@@ -84,9 +84,8 @@ def main():
     # 4. Phase 1 Orchestrator
     print("\n[3/4] Running Phase 1 AI Orchestrator & Tool Loop...", flush=True)
     client = OllamaClient()
-    dispatcher = client.get_dispatcher()
     tool_callers = client.get_tool_callers()
-    bb, is_completed = run_orchestrator(bb, dispatcher=dispatcher, tool_callers=tool_callers)
+    bb, is_completed = run_orchestrator(bb, tool_callers=tool_callers)
     print(f"   Orchestrator completed: {is_completed}, Comment drafts generated: {len(bb.comment_drafts)}")
 
     # 5. Phase 2 Deduplication & Rendering
@@ -97,32 +96,25 @@ def main():
     print("📋 PR SENTINEL REVIEW PREVIEW")
     print("=" * 80)
     print(f"Result: {p2_out.result} | Status State: {p2_out.status_state}")
-    print(f"New Comments to Post: {len(p2_out.inline_comments)}")
-
-    for i, c in enumerate(p2_out.inline_comments, 1):
-        print(f"\n--- Comment {i} on {c['path']}:{c['line']} ---")
-        print(c["body"])
 
     if p2_out.review_summary:
-        print("\n--- Review Summary ---")
+        print("\n--- Consolidated Review Summary ---")
         print(p2_out.review_summary)
 
     if args.post:
-        print("\n🚀 Publishing comments to GitHub...")
-        for c in p2_out.inline_comments:
-            res = post_inline_comment(
+        print("\n🚀 Publishing consolidated review summary to GitHub...")
+        from src.pr_sentinel.server.github import post_pr_summary_comment
+        if p2_out.review_summary:
+            res = post_pr_summary_comment(
                 owner=owner,
                 repo=repo_name,
                 pull_number=pr_number,
-                commit_sha="HEAD",
-                path=c["path"],
-                line=c["line"],
-                body=c["body"],
+                body=p2_out.review_summary,
                 token=token,
             )
-            print(f"   Posted comment to {c['path']}:{c['line']} -> Status: {'OK' if res else 'Failed'}")
+            print(f"   Posted review summary to PR conversation tab -> Status: {'OK' if res else 'Failed'}")
     else:
-        print("\nℹ️  Dry run completed. Pass --post to publish comments to GitHub.")
+        print("\nℹ️  Dry run completed. Pass --post to publish summary to GitHub.")
 
 
 if __name__ == "__main__":

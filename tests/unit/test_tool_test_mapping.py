@@ -193,3 +193,26 @@ def test_map_tests_stage2_agent_integration_covered():
     assert len(bb.covered_files) == 1
     assert len(bb.missing_tests) == 0
     assert len(bb.comment_drafts) == 0
+
+
+def test_map_tests_ignores_src_files_with_test_in_name():
+    bb = _setup_bb_for_mapping()
+    # Add a source file in src/ that happens to contain "test" in its name
+    bb.files.append(
+        PRFile(
+            path="src/tools/ast_test_check.py",
+            status="added",
+            blob_sha="333",
+            diff="""@@ -0,0 +1,4 @@
++from src.calc import add
++def ast_test_check():
++    pass
++""",
+            language="python",
+        )
+    )
+
+    res = map_tests(bb, "src/calc.py", repo_search_fn=lambda _: [])
+    # Should NOT pair with src/tools/ast_test_check.py as if it were a test file
+    assert res["state"] == "missing_test"
+    assert len(bb.covered_files) == 0
