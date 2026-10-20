@@ -10,6 +10,7 @@ from src.pr_sentinel.phase1.tools import (
     role_classify,
     run_classifier,
     run_secret_verify,
+    runtime_check,
 )
 
 TOOL_REGISTRY: dict[str, ToolDefinition] = {
@@ -73,4 +74,11 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
         requires_llm=True,
         description="Evaluates LLM drafts with a binary keep or drop verdict",
     ),
+    "runtime_check": ToolDefinition(
+        name="runtime_check",
+        fn=runtime_check,
+        requires_llm=True,
+        description="Inspects logic diff for runtime bugs using two-tier hybrid verification",
+    ),
 }
+

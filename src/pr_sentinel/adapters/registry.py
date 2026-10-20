@@ -17,6 +17,7 @@ class LanguageAdapter(BaseModel):
     mock_patterns: list[str] = Field(alias="mockPatterns", default_factory=list)
     supports: list[str] = Field(default_factory=list)
     logic_node_types: list[str] = Field(alias="logicNodeTypes", default_factory=list)
+    public_definition_patterns: list[str] = Field(alias="publicDefinitionPatterns", default_factory=list)
 
 
 def load_all_adapters() -> dict[str, LanguageAdapter]:

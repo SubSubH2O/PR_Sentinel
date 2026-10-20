@@ -39,6 +39,11 @@ def get_blackboard_summary(bb: BlackBoard) -> dict:
         if "async_check" in lf.supports and lf.path not in {r.path for r in bb.async_checks}
     ]
 
+    pending_runtime_checks = [
+        lf.path for lf in bb.logic_files
+        if lf.path not in {r.path for r in bb.runtime_checks}
+    ]
+
     pending_judge = [
         d.id for d in bb.comment_drafts
         if d.basis == "llm" and d.verdict not in ("keep", "drop")
@@ -53,6 +58,7 @@ def get_blackboard_summary(bb: BlackBoard) -> dict:
         "unmapped_logic_files": unmapped_logic,
         "pending_ast_test_checks": pending_ast_checks,
         "pending_async_checks": pending_async_checks,
+        "pending_runtime_checks": pending_runtime_checks,
         "pending_judge_drafts": pending_judge,
         "comment_drafts_count": len(bb.comment_drafts),
     }

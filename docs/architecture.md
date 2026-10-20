@@ -1,62 +1,62 @@
-# System Architecture — PR Sentinel
+# System Architecture — PR Sentinel (v2)
 
 ## 1. System Overview
-PR Sentinel is an automated GitHub Pull Request pre-review agent built with TypeScript and Node.js. It acts as an automated quality gate for opened/updated pull requests, analyzing git diffs via a hybrid security and AI pipeline (Gitleaks for zero-latency secret detection, plus local/cloud LLMs with schema enforcement for logic and reliability review) and posting targeted inline comments back to GitHub before senior engineers review.
+PR Sentinel is an automated GitHub Pull Request pre-review agent built with Python, FastAPI, and local/cloud LLMs. It acts as an automated advisory reviewer for opened and updated pull requests:
+- Performs deterministic Phase 0 triage (Gitleaks token detection + Tree-sitter AST classification) in <50ms.
+- Drives an autonomous Phase 1 AI Orchestrator loop equipped with deterministic tools (`async_check`, `ast_test_check`, `map_tests`, `runtime_check`, `judge`).
+- Operates under a **Pure Advisory Reviewer Model** (commit status is always green ✅ `state="success"` to avoid blocking merges, while actionable defects publish as inline comments with fix recommendations).
+- Guarantees **restart safety** with zero external database dependencies by reconstructing state from hidden HTML fingerprint markers in GitHub review comments.
 
 ---
 
 ## 2. Technology Stack & Justification
-- **Runtime**: Node.js (v20+) with TypeScript (static type checking for webhook payloads and review contracts).
-- **Security Engine**: Gitleaks CLI (native Go binary piped via `child_process` for 160+ industry token signatures & entropy checks in <30ms).
-- **Inference Engine**: Configurable LLM interface (Local Ollama running `qwen2.5-coder:3b` with token-level JSON schema enforcement; cloud models via API in production).
-- **GitHub Integration**: `@octokit/rest` & `@octokit/webhooks` (official GitHub API SDK).
-- **Transport / Webhooks**: Express.js with HMAC SHA-256 signature verification.
-- **Testing**: Test runner scripts executed via `tsx` against synthetic diff fixtures.
+- **Runtime**: Python 3.11+ with Pydantic v2 (strict type enforcement, blackboard models, and data validation).
+- **Transport / Webhook Server**: FastAPI & Uvicorn with immediate `202 Accepted` response via `BackgroundTasks` to beat GitHub's 10-second timeout.
+- **Security Engine**: Gitleaks binary CLI (sub-process pipe) paired with standalone high-entropy regex fallback and timing-safe HMAC SHA-256 (`hmac.compare_digest`).
+- **AST Parser Engine**: Tree-sitter (`tree-sitter`, `tree-sitter-python`, `tree-sitter-typescript`) for language-agnostic syntax extraction and symbol coverage.
+- **Inference Engine**: Ollama running `qwen2.5-coder:7b-instruct-q3_K_M` with instruction-tuned JSON schema decoding and temperature 0.0.
+- **GitHub Integration**: Asynchronous HTTP client via `httpx` (direct REST API v3 interaction for diffs, comments, and statuses with zero bloated SDKs).
+- **Testing**: `pytest` unit test suite (89 tests running in <1.0s) and full 100-PR benchmark evaluation harness (`tests/pr_sentinel_dataset_100.json`).
 
 ---
 
 ## 3. Core Workflows
 
-### The Fail-Fast Hybrid Review Pipeline
+### The Three-Phase Review Pipeline
 ```
-Developer opens/updates PR on GitHub
-                │
-                ▼
-[1] GitHub Webhook (POST /webhook)
-                │
-                ├── Verify HMAC SHA-256 signature
-                ▼
-[2] GitHub Service (Octokit)
-                │
-                ├── Fetch PR metadata & raw git diff
-                └── Fetch repository tree once (git.getTree)
-                ▼
-[3] Review Pipeline (reviewDiff)
-                │
-                ├── Step 3A: Gitleaks Secret Gate (25ms in-memory pipe)
-                │      └── Detect credentials across all file diff chunks
-                │
-                ├── Step 3B: SSRF & Private IP Gate (ipDetector, <1ms in-memory)
-                │      └── Detect cloud metadata (169.254.x, google.internal), private subnets, & localhost
-                │
-                ├── Step 3C: Test Orchestrator Gate (runTestOrchestrator with Blackboard Session)
-                │      ├── Blackboard State (`ReviewSession`): testedFiles, untestedFiles, ignoredFiles, impactResults, flags
-                │      ├── Sub-Agent / Tool 1: File Router (`classifyPrFiles` - maps source files to tests, ignores infra)
-                │      ├── Sub-Agent / Tool 2: Impact Analyzer (`verifyDiffNeedsTest` - behavioral vs cosmetic)
-                │      ├── Sub-Agent / Tool 3: Coverage Auditor (`verifyTestCoversDiff` with multi-format title extractor)
-                │      └── Trust Existing Tests: If repo test exists and is untouched in PR, marks satisfied (zero false positives)
-                │
-                └── Step 3D: Autonomous ReAct Investigation Agent Gate (runAgentReviewLoop)
-                       ├── Dynamic Tool Dispatch: [readFile, searchRepo, submitReview]
-                       ├── Multi-turn investigation loop (capped at MAX_TURNS = 3)
-                       ├── Memory state: tracks tool call requests and observations across turns
-                       ├── Enforces schema-constrained verdict on conclusion
-                       ├── Code Gate: Deterministically drop any comments outside active diff
-                       └── Parse validated ReviewComment[]
-                ▼
-[4] Comment Dispatcher
-                │
-                └── Post formatted PR review comment back to GitHub
+GitHub Webhook (POST /webhook)
+          │
+          ├── [1] Timing-safe HMAC SHA-256 verification (security.py)
+          ├── [2] Event & Action Filter (pull_request: opened, synchronize, reopened)
+          ├── [3] Enqueue BackgroundTask & Return 202 Accepted (~5ms)
+          │
+          ▼
+[Background Review Worker]
+          │
+          ├── [A] Fetch PR files & diffs via GitHub REST API (github.py)
+          ├── [B] Fetch existing comments & reconstruct PRState (state_recovery.py)
+          │
+          ├── [C] Phase 0: Deterministic Triage (runner.py)
+          │       ├── Gitleaks secret detection & token masking
+          │       ├── Non-logic file routing (docs, lockfiles, configs)
+          │       └── Tree-sitter AST classification (logic vs interface/types)
+          │
+          ├── [D] Phase 1: AI Orchestrator & Tool Loop (orchestrator.py)
+          │       ├── Deterministic AST Tools: async_check, ast_test_check, map_tests
+          │       ├── Two-tier hybrid check: runtime_check
+          │       ├── Binary Draft Quality Gate: judge (keep vs drop)
+          │       └── 8 Invariant Completion Gate: evaluate_completion_gate
+          │
+          ├── [E] Phase 2: Post-Processor & Reconciliation (runner.py, dedupe.py)
+          │       ├── Reconcile drafts against PRState.posted
+          │       ├── Touch-scoped bug resolution on modified files
+          │       ├── Cross-file test resolution on test commits
+          │       ├── Secret history leak tracking (advisory warning)
+          │       └── Render comments with rich hidden HTML markers
+          │
+          └── [F] GitHub Publishing
+                  ├── Post inline review comments (pulls/{pr}/comments)
+                  └── Set commit status (success ✅ per ADR-022 Pure Advisory Model)
 ```
 
 ---
@@ -65,49 +65,25 @@ Developer opens/updates PR on GitHub
 ```
 PR_Sentinel/
 ├── docs/                     # Architecture, ADRs, Roadmap, Lessons
-│   ├── architecture.md
-│   ├── decisions.md
-│   ├── important_note.md
-│   └── todo.md
+│   ├── architecture.md       # Current-state architecture snapshot
+│   ├── decisions.md          # Append-only architectural decision log (ADR-001 to ADR-030)
+│   ├── important_note.md     # Key concepts and operational lessons
+│   ├── todo.md               # Current priorities and roadmap
+│   └── v2.md                 # v2 Python architecture specification
 ├── src/
-│   ├── types/                # Domain contracts (ReviewComment, Webhook schemas)
-│   │   └── review.ts
-│   ├── engine/               # Review pipeline (Gitleaks, AI prompts, schema, runner)
-│   │   ├── contextResolver.ts# Local import extraction, path resolution, window slicing
-│   │   ├── diffCleaner.ts    # Multi-file chunker, hunk line mapper, comment stripper
-│   │   ├── gitleaks.ts       # In-memory Gitleaks pipe execution
-│   │   ├── ipDetector.ts     # In-memory SSRF & RFC 1918 Private IP detector
-│   │   ├── parser.ts         # Response sanitizer
-│   │   ├── prompts.ts        # Declarative LLM instructions for error handling & read-only context
-│   │   ├── reviewer.ts       # Pipeline orchestrator
-│   │   ├── schema.ts         # JSON Schema for grammar-constrained decoding
-│   │   ├── testDetector.ts   # Missing test detector & candidate path resolver
-│   │   └── testPrompts.ts    # Micro-prompt & schema for test behavioral check
-│   └── server/               # Express webhook endpoint & Octokit client
-│       ├── github.ts         # Octokit diff fetching, tree fetch, file content, comments
-│       ├── index.ts          # Express webhook server & routing
-│       └── verifySignature.ts# Timing-safe HMAC SHA-256 verification
-├── tests/
-│   ├── testContextResolver.ts# Context resolver unit suite (11 test suites)
-│   ├── testDetector.ts       # Test detector unit suite (16 static + 4 async cases)
-│   ├── testGithub.ts         # GitHub client unit suite (4 integration tests)
-│   ├── testIpDetector.ts     # SSRF & Private IP detector unit suite (7 test suites)
-│   └── testReviewer.ts       # Full review engine evaluation suite (15 fixtures)
-├── .gitignore
-├── package.json
-└── tsconfig.json
+│   └── pr_sentinel/
+│       ├── adapters/         # Multi-language AST adapters (Python, TypeScript)
+│       ├── llm/              # Ollama client, JSON prompt drivers, and dispatchers
+│       ├── models/           # Pydantic models (BlackBoard, CommentDraft, PRState)
+│       ├── phase0/           # Deterministic triage & Gitleaks secret scanner
+│       ├── phase1/           # Orchestrator, Completion Gate, and Tool registry
+│       │   └── tools/        # async_check, runtime_check, map_tests, judge, etc.
+│       ├── phase2/           # Reconcile, dedupe, renderer, and runner
+│       └── server/           # FastAPI app, HMAC security, state recovery, and GitHub API
+├── scripts/
+│   ├── run_benchmark_100.py  # 100-PR benchmark evaluation suite
+│   └── trigger_live_review.py# Real PR network evaluation runner
+└── tests/
+    ├── pr_sentinel_dataset_100.json # Benchmark dataset (100 PRs, 298 commits)
+    └── unit/                 # 89 unit tests (test_phase2, test_security, test_webhook, etc.)
 ```
-
----
-
-## 5. Architectural Guarantees & Constraints
-- **Fail-Fast Defense-in-Depth**: Gitleaks runs in-memory before invoking any LLM, catching hardcoded credentials in <30ms.
-- **Strict Code Gate**: Any comments generated by AI whose `file` target does not match the active diff file are deterministically dropped before reaching GitHub, preventing phantom comments on unmodified reference files.
-- **Ponytail Token Budgeting**:
-  - Max 5 referenced context files per PR (circuit breaker against pathological PRs).
-  - Short files (≤ 150 lines) are sent in full; larger files are sliced to 50-line windows around imported symbols.
-- **Zero-Roundtrip Tree Resolution**: Fetches GitHub repository tree once per commit (`git.getTree({ recursive: "1" })`) and checks candidate extensions (`.ts`, `.tsx`, `.js`, `/index.ts`, TS ESM `.js` imports) locally in RAM.
-- **Constant-Time Webhook Security**: HMAC SHA-256 signature verification uses `crypto.timingSafeEqual` on unparsed byte buffers to protect against timing attacks.
-
-
-

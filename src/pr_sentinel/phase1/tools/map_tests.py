@@ -1,7 +1,9 @@
 import hashlib
 from pathlib import Path
+import re
 from typing import Callable, Optional
 
+from src.pr_sentinel.adapters.registry import get_adapter
 from src.pr_sentinel.adapters.tree_sitter import PARSERS
 from src.pr_sentinel.models.blackboard import (
     BlackBoard,
@@ -9,6 +11,39 @@ from src.pr_sentinel.models.blackboard import (
     CoveredFile,
     MissingTest,
 )
+
+
+def extract_new_public_symbols(diff: str, patterns: list[str]) -> set[str]:
+    """
+    Extracts newly added public symbols from diff additions that were not in deletions.
+    Matches by symbol name to prevent false alarms on signature modifications.
+    """
+    if not patterns or not diff:
+        return set()
+
+    added_names = set()
+    removed_names = set()
+
+    compiled = [re.compile(p) for p in patterns]
+
+    for line in diff.splitlines():
+        if line.startswith("+") and not line.startswith("+++"):
+            content = line[1:].strip()
+            for regex in compiled:
+                m = regex.search(content)
+                if m:
+                    added_names.add(m.group(1))
+                    break
+        elif line.startswith("-") and not line.startswith("---"):
+            content = line[1:].strip()
+            for regex in compiled:
+                m = regex.search(content)
+                if m:
+                    removed_names.add(m.group(1))
+                    break
+
+    return added_names - removed_names
+
 
 
 def extract_code_from_diff(diff: str) -> str:
@@ -118,22 +153,38 @@ def map_tests(
                 searched=searched_sources,
             )
         )
-        # Emit comment draft for missing test
-        fp = hashlib.sha256(f"missing_test:{logic_path}".encode()).hexdigest()[:12]
-        draft = CommentDraft(
-            id=f"draft_missing_test_{fp}",
-            fingerprint=fp,
-            path=logic_path,
-            line=1,
-            category="missing_test",
-            severity="warning",
-            basis="search",
-            issue=f"No test suite found covering logic file '{logic_path}'.",
-            evidence=f"Searched {', '.join(searched_sources)}; no test importing this module was found.",
-            suggestion="Add unit or integration tests to verify newly added logic and prevent regressions.",
-            verdict="keep",
-        )
-        bb.comment_drafts.append(draft)
+        # ADR-011 / ADR-028: Emit comment draft if:
+        # 1. The file is brand-new (status == 'added'), OR
+        # 2. A modified file introduces brand-new exported public symbols.
+        pr_file = next((f for f in bb.files if f.path == logic_path), None)
+        adapter = get_adapter(lf.language) if lf else None
+        pub_patterns = adapter.public_definition_patterns if adapter else []
+        new_symbols = extract_new_public_symbols(pr_file.diff, pub_patterns) if pr_file and pr_file.diff else set()
+
+        is_new_file = bool(pr_file and pr_file.status == "added")
+        has_new_symbols = bool(new_symbols)
+
+        if is_new_file or has_new_symbols:
+            fp = hashlib.sha256(f"missing_test:{logic_path}".encode()).hexdigest()[:12]
+            issue_msg = (
+                f"No test suite found covering newly added logic file '{logic_path}'."
+                if is_new_file else
+                f"Newly added public symbol(s) ({', '.join(sorted(new_symbols))}) in '{logic_path}' have no accompanying tests."
+            )
+            draft = CommentDraft(
+                id=f"draft_missing_test_{fp}",
+                fingerprint=fp,
+                path=logic_path,
+                line=1,
+                category="missing_test",
+                severity="warning",
+                basis="search",
+                issue=issue_msg,
+                evidence=f"Searched {', '.join(searched_sources)}; no test importing this module was found.",
+                suggestion="Add unit or integration tests to verify newly added logic and prevent regressions.",
+                verdict="keep",
+            )
+            bb.comment_drafts.append(draft)
 
         return {
             "status": "ok",

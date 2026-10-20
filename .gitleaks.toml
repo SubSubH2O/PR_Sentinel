@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "db-connection-string"
+description = "Database connection URI with credentials"
+regex = '''\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?):\/\/[^\s\'\"]+:[^\s\'\"]+@[^\s\'\"]+\b'''
+secretGroup = 0

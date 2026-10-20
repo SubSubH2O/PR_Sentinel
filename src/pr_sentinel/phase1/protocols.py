@@ -33,6 +33,26 @@ class DraftJudge(Protocol):
     def __call__(self, prompt: str) -> JudgeResponse: ...
 
 
+class RuntimeFinding(BaseModel):
+    line: int
+    rule: str
+    message: str
+    evidence: str = ""
+    severity: str = "high"
+    confidence: str = "medium_semantic"  # "high_deterministic" or "medium_semantic"
+
+
+class RuntimeChecker(Protocol):
+    """Protocol for semantic runtime error inspection."""
+    def __call__(
+        self,
+        file_path: str,
+        diff: str,
+        language: str,
+        existing_findings: list[dict[str, Any]] | None = None,
+    ) -> list[RuntimeFinding]: ...
+
+
 @dataclass(frozen=True)
 class ToolDefinition:
     """Metadata specification for a tool registered in Phase 1."""

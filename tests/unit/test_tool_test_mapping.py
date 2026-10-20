@@ -83,6 +83,8 @@ def test_map_tests_finds_test_in_default_branch():
 
 def test_map_tests_records_missing_test_when_not_found():
     bb = _setup_bb_for_mapping()
+    # Brand-new added file generates missing_test draft
+    bb.files[0].status = "added"
 
     res = map_tests(bb, "src/calc.py")
     assert res["status"] == "ok"
@@ -94,12 +96,46 @@ def test_map_tests_records_missing_test_when_not_found():
     assert "pr_files" in mt.searched
     assert "default_branch_search" in mt.searched
 
-    # Draft created for missing test
+    # Draft created for brand-new file
     assert len(bb.comment_drafts) == 1
     draft = bb.comment_drafts[0]
     assert draft.category == "missing_test"
     assert draft.path == "src/calc.py"
     assert draft.severity == "warning"
+
+
+def test_map_tests_trusts_existing_repo_for_modified_file():
+    bb = _setup_bb_for_mapping()
+    # Modified file with internal logic edit (no new function) satisfies completion gate without draft (ADR-011)
+    bb.files[0].status = "modified"
+    bb.files[0].diff = """@@ -5,3 +5,3 @@
+-    return a - b
++    return a + b
+"""
+
+    res = map_tests(bb, "src/calc.py")
+    assert res["status"] == "ok"
+    assert res["state"] == "missing_test"
+    assert len(bb.missing_tests) == 1
+    assert len(bb.comment_drafts) == 0
+
+
+def test_map_tests_warns_when_modified_file_adds_new_public_symbol():
+    bb = _setup_bb_for_mapping()
+    # Modified file that adds a brand-new public function triggers missing_test draft
+    bb.files[0].status = "modified"
+    bb.files[0].diff = """@@ -1,2 +1,4 @@
++def multiply(a, b):
++    return a * b
+"""
+
+    res = map_tests(bb, "src/calc.py")
+    assert res["status"] == "ok"
+    assert res["state"] == "missing_test"
+    assert len(bb.missing_tests) == 1
+    assert len(bb.comment_drafts) == 1
+    assert "multiply" in bb.comment_drafts[0].issue
+
 
 
 def test_map_tests_rejects_unrelated_test_file():

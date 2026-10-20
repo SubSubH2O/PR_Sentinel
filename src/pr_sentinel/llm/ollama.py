@@ -11,6 +11,7 @@ from src.pr_sentinel.phase1.protocols import (
 from src.pr_sentinel.phase1.tools.classifier import ClassifierResponse
 from src.pr_sentinel.phase1.tools.judge import JudgeResponse
 from src.pr_sentinel.phase1.tools.role_classify import RoleClassifyResponse
+from src.pr_sentinel.phase1.tools.runtime_check import RuntimeChecker, RuntimeFinding
 from src.pr_sentinel.phase1.tools.secret_verify import SecretVerifyResponse
 
 logger = logging.getLogger("pr_sentinel.llm.ollama")
@@ -24,8 +25,9 @@ Available tools and their exact argument signatures:
 3. "map_tests": args: {"logic_path": "path/to/logic_file"}
 4. "ast_test_check": args: {"logic_path": "path/to/logic_file"}
 5. "async_check": args: {"logic_path": "path/to/logic_file"}
-6. "judge": args: {"draft_ids": ["draft_id", ...]}
-7. "finish": args: {}
+6. "runtime_check": args: {"logic_path": "path/to/logic_file"}
+7. "judge": args: {"draft_ids": ["draft_id", ...]}
+8. "finish": args: {}
 
 Rules:
 - If there are unresolved_secrets, call run_secret_verify.
@@ -33,6 +35,7 @@ Rules:
 - If there are unmapped_logic_files, call map_tests.
 - If there are pending_ast_test_checks, call ast_test_check.
 - If there are pending_async_checks, call async_check.
+- If there are pending_runtime_checks, call runtime_check.
 - If there are pending_judge_drafts, call judge.
 - When all pending lists are empty, call finish.
 
@@ -55,7 +58,7 @@ def normalize_tool_args(tool: str, args: dict[str, Any]) -> dict[str, Any]:
         elif "path" in normalized and "paths" not in normalized:
             normalized["paths"] = [normalized.pop("path")]
 
-    elif tool in ("map_tests", "ast_test_check", "async_check"):
+    elif tool in ("map_tests", "ast_test_check", "async_check", "runtime_check"):
         if "path" in normalized and "logic_path" not in normalized:
             normalized["logic_path"] = normalized.pop("path")
         elif "file" in normalized and "logic_path" not in normalized:
@@ -118,7 +121,12 @@ class OllamaClient:
         """Returns caller for run_secret_verify."""
         def caller(prompt: str) -> SecretVerifyResponse:
             system_msg = (
-                "You are an AppSec code reviewer. Analyze if the token is a REAL leaked credential or a mock dummy. "
+                "You are an AppSec code reviewer for PR Sentinel. "
+                "Evaluate if a detected token candidate is a REAL credential leak or a mock placeholder.\n\n"
+                "Rules:\n"
+                "1. A token is ONLY a dummy if it contains explicit mock words ('EXAMPLE', 'DUMMY', 'TEST', 'FAKE', 'MOCK') or sandbox prefixes (e.g. 'sk_test_').\n"
+                "2. Standard high-entropy credentials, production tokens (such as AWS keys 'AKIA...', Google API keys 'AIza...'), and database URIs committed to source files without explicit mock strings MUST be judged as REAL credentials (is_real: true).\n"
+                "3. Do not assume a key is fake simply because it is in a config file or looks short.\n"
                 "Respond in JSON: {\"is_real\": true|false, \"reflection\": \"<reason>\"}. If unsure, bias towards is_real: true."
             )
             try:
@@ -156,18 +164,88 @@ class OllamaClient:
         """Returns caller for judge tool."""
         def caller(prompt: str) -> JudgeResponse:
             system_msg = (
-                "Evaluate PR comment draft. Respond in JSON: {\"verdict\": \"keep\"|\"drop\", \"reflection\": \"<reason>\"}. "
-                "If unsure, drop."
+                "You are a Senior Reviewer and Quality Gate for PR Sentinel.\n"
+                "Evaluate the proposed PR review comment against the provided diff context.\n"
+                "Respond in JSON: {\"verdict\": \"keep\"|\"drop\", \"reflection\": \"<reason>\", \"suggestion\": \"<1-sentence fix if kept>\"}.\n\n"
+                "Review Rules:\n"
+                "1. If this is a real defect (e.g. infinite loop, syntax error, missing await on promise before calling .json(), unclosed file, division by zero), vote 'keep'.\n"
+                "2. If the added code (+) ALREADY fixes or defends against the issue (e.g. wrapped in str(), preceded by await, inside try/catch, or guarded against zero/null), this is a FALSE ALARM -> vote 'drop'.\n"
+                "3. If unsure or it is a false alarm, vote 'drop'."
             )
             try:
                 data = self._call_json(system_msg, prompt)
                 verd = data.get("verdict", "drop")
                 if verd not in ("keep", "drop"):
                     verd = "drop"
-                return JudgeResponse(verdict=verd, reflection=str(data.get("reflection", "")))
+                return JudgeResponse(
+                    verdict=verd,
+                    reflection=str(data.get("reflection", "")),
+                    suggestion=str(data.get("suggestion", "")),
+                )
             except Exception as e:
                 logger.warning("Ollama draft judge failed: %s", e)
                 return JudgeResponse(verdict="drop", reflection="Fallback on error: dropped")
+
+        return caller
+
+    def get_runtime_checker(self) -> RuntimeChecker:
+        """Returns caller for runtime_check tool."""
+        def caller(
+            file_path: str,
+            diff: str,
+            language: str,
+            existing_findings: list[dict[str, Any]] | None = None,
+        ) -> list[RuntimeFinding]:
+            system_msg = (
+                "You are an expert static analysis and code review engine for PR Sentinel.\n"
+                "Inspect ONLY the newly added lines (+) in the provided diff for high-impact runtime bugs.\n\n"
+                "Allowed bug rules:\n"
+                "- runtime/missing-await: Promise returned by async call is unawaited before calling methods on it (e.g. calling .json() on unawaited promise).\n"
+                "- runtime/unguarded-json-parse: JSON.parse() on external/unvalidated input without try/catch.\n"
+                "- runtime/unhandled-promise: Promise chain has no .catch() and is not awaited/returned.\n"
+                "- runtime/division-by-zero: Division (e.g. total / len(x)) without checking if denominator is zero.\n"
+                "- runtime/type-error: Obvious type mismatch (e.g. Python string + int concatenation without str() cast).\n"
+                "- runtime/undefined-name: Variable used before assignment (e.g. subtotal += x before subtotal = 0).\n"
+                "- runtime/resource-leak: File handle opened (e.g. f = open(path)) without with statement or f.close().\n"
+                "- runtime/const-reassign: Reassigning to a const variable (e.g. const c = 0; c += 1).\n"
+                "- runtime/infinite-loop: Infinite loop where condition can never become false (e.g. while q.size() >= 0), causing process to hang.\n"
+                "- runtime/null-deref: Deep nested property access on nullable object without check.\n\n"
+                "Rules:\n"
+                "1. ONLY flag bugs introduced in newly added lines (+). Lines starting with '-' are REMOVED code; NEVER report bugs on '-' lines!\n"
+                "2. If an issue is already listed in EXISTING_FINDINGS, do NOT re-report it!\n"
+                "3. Do NOT flag lines that are already safe or cast (e.g. 'Items: ' + str(count) is SAFE, do NOT flag as type-error; await api.call() is SAFE, do NOT flag as missing-await).\n"
+                "4. If JSON.parse is parsing a hardcoded literal string or caught upstream, do NOT flag it.\n"
+                "5. Return JSON: {\"findings\": [{\"line\": <int>, \"rule\": \"<rule>\", \"message\": \"<msg>\", \"evidence\": \"<snippet>\"}]}.\n"
+                "If no runtime bugs are found, return {\"findings\": []}."
+            )
+
+            existing_str = json.dumps(existing_findings or [], indent=2)
+            user_msg = (
+                f"File: {file_path} (Language: {language})\n\n"
+                f"EXISTING_FINDINGS (DO NOT RE-REPORT):\n{existing_str}\n\n"
+                f"Diff:\n{diff}\n\n"
+                "Analyze added lines (+) for runtime errors."
+            )
+
+            try:
+                data = self._call_json(system_msg, user_msg)
+                raw_list = data.get("findings", [])
+                out = []
+                for item in raw_list:
+                    if isinstance(item, dict) and "line" in item and "rule" in item:
+                        out.append(
+                            RuntimeFinding(
+                                line=int(item["line"]),
+                                rule=str(item["rule"]),
+                                message=str(item.get("message", "Runtime error")),
+                                evidence=str(item.get("evidence", "")),
+                                confidence="medium_semantic",
+                            )
+                        )
+                return out
+            except Exception as e:
+                logger.warning("Ollama runtime check failed for %s: %s", file_path, e)
+                return []
 
         return caller
 
@@ -177,4 +255,5 @@ class OllamaClient:
             "run_secret_verify": self.get_secret_verifier(),
             "run_classifier": self.get_file_classifier(),
             "judge": self.get_draft_judge(),
+            "runtime_check": self.get_runtime_checker(),
         }

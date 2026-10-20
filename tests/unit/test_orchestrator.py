@@ -25,7 +25,7 @@ def _create_multi_file_pr_blackboard() -> BlackBoard:
             "status": "modified",
             "blob_sha": "222",
             "diff": """@@ -0,0 +1,5 @@
-+AWS_KEY = "AKIAIOSFODNN7EXAMPLE"
++AWS_KEY = "AKIA2GHIJKLMN4OPQRST"
 +def login(username, password):
 +    return True
 +""",

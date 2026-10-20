@@ -1,4 +1,4 @@
-from src.pr_sentinel.models.blackboard import CommentDraft, PRMeta, SkippedFile
+from src.pr_sentinel.models.blackboard import CommentDraft, PRFile, PRMeta, SkippedFile
 from src.pr_sentinel.models.state import PostedComment, PRState
 from src.pr_sentinel.phase2.dedupe import reconcile_drafts_with_state
 from src.pr_sentinel.phase2.renderer import render_comment_body, render_review_summary
@@ -66,7 +66,7 @@ def test_render_comment_and_summary():
 
     body = render_comment_body(draft)
     assert "⚠️ **WARNING**: Untested function" in body
-    assert "<!-- prbot:fp=fp_test_123 -->" in body
+    assert "<!-- prbot:fp=fp_test_123" in body
 
     # Summary with disclosure
     summary = render_review_summary("FINDINGS", 1, ["scripts/deploy.sh"])
@@ -97,11 +97,13 @@ def test_run_phase2_findings():
 
     out = run_phase2(bb, is_phase1_completed=True)
     assert out.result == "FINDINGS"
-    assert out.status_state == "failure"
+    assert out.status_state == "success"  # ADR-022: Pure advisory never locks status
+    assert "Review complete" in out.status_description
     assert len(out.inline_comments) == 1
     assert "deploy.sh" in out.review_summary
     assert len(out.state.posted) == 1
     assert out.state.posted[0].fingerprint == "fp_1"
+    assert out.state.posted[0].severity == "warning"
 
 
 def test_run_phase2_clean():
@@ -124,3 +126,70 @@ def test_run_phase2_silent_when_incomplete():
     assert out.result == "SILENT"
     assert out.status_state == "error"
     assert len(out.inline_comments) == 0
+
+
+def test_phase2_secret_history_leak_lifecycle():
+    """
+    Tests ADR-021 & ADR-022:
+    - Commit 0: Secret committed -> Green status with critical badge advisory.
+    - Commit 1: Secret removed from diff -> Advisory warning summary, Green status.
+    - Commit 2: Further edits -> Silent, Green status (no duplicate warning).
+    """
+    meta = PRMeta(pr_id=10, base="main", head="feat", head_sha="c0", author="ana")
+    
+    # 1. Commit 0: Secret added to .env.production
+    bb_c0 = BlackBoard(
+        meta=meta,
+        comment_drafts=[
+            CommentDraft(
+                id="f1",
+                fingerprint="fp_gh_token",
+                path=".env.production",
+                line=3,
+                category="secret",
+                severity="blocker",
+                basis="secret_verified",
+                issue="Hardcoded github token",
+                evidence="ghp_****",
+                verdict="keep",
+            )
+        ],
+    )
+    out_c0 = run_phase2(bb_c0, is_phase1_completed=True)
+    assert out_c0.result == "FINDINGS"
+    assert out_c0.status_state == "success"  # ADR-022: Pure advisory
+    assert "critical issue(s) posted" in out_c0.status_description
+    assert len(out_c0.inline_comments) == 1
+    assert out_c0.state.posted[0].status == "open"
+    assert out_c0.state.posted[0].severity == "blocker"
+    
+    # 2. Commit 1: Secret deleted from .env.production (diff is now clean)
+    bb_c1 = BlackBoard(
+        meta=meta,
+        files=[PRFile(path=".env.production", status="modified", blob_sha="c1", diff="-ghp_token")],
+        comment_drafts=[],
+    )
+    out_c1 = run_phase2(bb_c1, is_phase1_completed=True, state=out_c0.state)
+    assert out_c1.result == "FINDINGS"
+    assert out_c1.status_state == "success"  # ADR-021: Non-blocking advisory
+    assert "Passed with security advisory" in out_c1.status_description
+    assert "Security Advisory" in out_c1.review_summary
+    assert len(out_c1.inline_comments) == 0
+    # Original secret comment is resolved
+    assert out_c1.state.posted[0].status == "resolved"
+    # History leak marker recorded
+    assert any(p.fingerprint == "history_leak:fp_gh_token" for p in out_c1.state.posted)
+
+    # 3. Commit 2: Added documentation, no secrets
+    bb_c2 = BlackBoard(
+        meta=meta,
+        files=[PRFile(path="docs/readme.md", status="added", blob_sha="c2", diff="+docs")],
+        comment_drafts=[],
+    )
+    out_c2 = run_phase2(bb_c2, is_phase1_completed=True, state=out_c1.state)
+    assert out_c2.result == "SILENT"  # Anti-spam: no repeat comment
+    assert out_c2.status_state == "success"
+
+    assert out_c2.review_summary == ""
+    assert len(out_c2.inline_comments) == 0
+

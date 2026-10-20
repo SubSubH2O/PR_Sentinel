@@ -65,17 +65,22 @@ class AsyncCheckResult(BaseModel):
     path: str
     checked: bool = True
 
+class RuntimeCheckResult(BaseModel):
+    path: str
+    checked: bool = True
+
 class CommentDraft(BaseModel):
     id: str
     fingerprint: str
     path: str
     line: int
-    category: Literal["secret", "missing_test", "not_tested", "unhandled_async"]
+    category: Literal["secret", "missing_test", "not_tested", "unhandled_async", "runtime_error"]
     severity: Literal["blocker", "warning", "info"]
-    basis: Literal["search", "secret_verified", "ast", "llm"]
+    basis: Literal["search", "secret_verified", "ast", "llm", "static"]
     issue: str
     evidence: str
     suggestion: str = ""
+    rule: str = ""
     verdict: Literal["skipped", "keep", "drop"] | None = None
 
 class BlackBoard(BaseModel):
@@ -90,4 +95,5 @@ class BlackBoard(BaseModel):
     missing_tests: list[MissingTest] = Field(default_factory=list)
     ast_test_checks: list[AstTestCheckResult] = Field(default_factory=list)
     async_checks: list[AsyncCheckResult] = Field(default_factory=list)
+    runtime_checks: list[RuntimeCheckResult] = Field(default_factory=list)
     comment_drafts: list[CommentDraft] = Field(default_factory=list)

@@ -28,6 +28,9 @@ def default_policy_dispatcher(summary: dict[str, Any]) -> dict[str, Any]:
     if summary["pending_async_checks"]:
         return {"tool": "async_check", "args": {"logic_path": summary["pending_async_checks"][0]}}
 
+    if summary.get("pending_runtime_checks"):
+        return {"tool": "runtime_check", "args": {"logic_path": summary["pending_runtime_checks"][0]}}
+
     if summary["pending_judge_drafts"]:
         return {"tool": "judge", "args": {"draft_ids": summary["pending_judge_drafts"]}}
 

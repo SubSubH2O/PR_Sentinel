@@ -22,7 +22,7 @@ def detect_floating_promises_ts(code: str) -> list[dict]:
     # Function calls ending in Async(...) or known async calls (fetch, save, dispatch, send, publish)
     # without `await` at the start of the expression and without `.catch(`
     async_call_pattern = re.compile(
-        r"(?<!await\s)\b([a-zA-Z0-9_]*(?:Async|Fetch|save|dispatch|send|publish)\s*\([^;]*\))(?!\s*\.catch)"
+        r"(?<!await\s)\b([a-zA-Z0-9_.]*(?:[Aa]sync|[Ff]etch|save|dispatch|send|publish)[a-zA-Z0-9_]*\s*\([^;]*\))(?!\s*\.catch)"
     )
 
     for idx, line in enumerate(lines, start=1):
@@ -76,7 +76,7 @@ def async_check(bb: BlackBoard, logic_path: str) -> dict:
             path=logic_path,
             line=f["line"],
             category="unhandled_async",
-            severity="warning",
+            severity="blocker",
             basis="ast",
             issue=f"Potential floating promise: `{f['call']}` is not awaited and has no `.catch()` handler.",
             evidence=f"Call detected in '{logic_path}' at line {f['line']}: `{f['snippet']}`.",

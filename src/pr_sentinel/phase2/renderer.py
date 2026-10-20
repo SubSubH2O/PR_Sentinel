@@ -29,7 +29,7 @@ def render_comment_body(draft: CommentDraft) -> str:
     # Invisible marker for state reconstruction and deduplication
     parts.extend([
         "",
-        f"<!-- prbot:fp={draft.fingerprint} -->",
+        f"<!-- prbot:fp={draft.fingerprint};cat={draft.category};sev={draft.severity};status=open -->",
     ])
 
     return "\n".join(parts)
@@ -61,3 +61,19 @@ def render_review_summary(
         ])
 
     return "\n".join(lines)
+
+
+def render_history_leak_summary(leaked_paths: list[str]) -> str:
+    """
+    Renders top-level review summary when a secret was removed from the diff but remains in Git history.
+    """
+    files_formatted = ", ".join(f"`{p}`" for p in set(leaked_paths))
+    return (
+        "### ⚠️ PR Sentinel: Security Advisory\n"
+        f"A credential previously committed to {files_formatted} was removed from the diff, "
+        "but remains accessible in earlier commits in the Git history.\n\n"
+        "**Action Required:**\n"
+        "- If this was a live or sensitive credential, **revoke and rotate it immediately**.\n"
+        "- Consider rewriting Git history (e.g. `git rebase` / squash) to eliminate the credential from the branch."
+    )
+

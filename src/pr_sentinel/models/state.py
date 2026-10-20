@@ -8,7 +8,10 @@ class PostedComment(BaseModel):
     path: str
     line: int
     category: str
-    status: Literal["open", "resolved"] = "open"
+    severity: Literal["blocker", "warning", "info"] = "warning"
+    status: Literal["open", "resolved", "warned"] = "open"
+
+
 
 
 class PRState(BaseModel):

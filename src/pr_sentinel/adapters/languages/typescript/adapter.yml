@@ -19,3 +19,8 @@ logicNodeTypes:
   - throw_statement
   - return_statement
   - switch_statement
+  - assignment_expression
+  - augmented_assignment_expression
+  - update_expression
+publicDefinitionPatterns:
+  - 'export\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let)\s+([A-Za-z0-9_]+)'

@@ -116,7 +116,7 @@ The server starts on port `3000` (or `PORT` specified in `.env`).
 Use [smee.io](https://smee.io) to deliver GitHub webhook payloads to your local machine:
 
 ```bash
-npx smee -u https://smee.io/YOUR_SMEE_CHANNEL -t http://localhost:3000/webhook
+npx smee-client -u https://smee.io/YOUR_SMEE_CHANNEL -t http://localhost:3000/webhook
 ```
 
 ### 3. Configure GitHub Webhook
