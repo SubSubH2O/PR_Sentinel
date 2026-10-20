@@ -249,6 +249,31 @@ class OllamaClient:
 
         return caller
 
+    def get_test_role_evaluator(self) -> Callable:
+        """Evaluator for files without direct unit tests: script vs integration_covered vs needs_unit_test."""
+        def caller(file_path: str, diff: str, existing_tests: list[str]) -> dict[str, Any]:
+            system_msg = (
+                "You are a software test architect for PR Sentinel. "
+                "Determine if a file needs an isolated unit test or if it is an operational script or integration-covered component.\n\n"
+                "Categories:\n"
+                "- 'script': Standalone CLI script, benchmark runner, migration script, or manual utility tool (EXEMPT from unit tests).\n"
+                "- 'integration_covered': Entrypoint or framework glue covered by existing integration suites (EXEMPT from isolated unit tests).\n"
+                "- 'needs_unit_test': Core business logic, algorithm, security check, or data transformation that genuinely lacks tests.\n\n"
+                "Respond in JSON: {\"category\": \"script\" | \"integration_covered\" | \"needs_unit_test\", \"reason\": \"<brief>\"}."
+            )
+            user_msg = (
+                f"File: {file_path}\n"
+                f"Existing test suites in repo: {json.dumps(existing_tests)}\n"
+                f"Diff preview:\n{diff[:1500]}\n"
+            )
+            try:
+                return self._call_json(system_msg, user_msg)
+            except Exception as e:
+                logger.warning("Ollama test role evaluation failed for %s: %s", file_path, e)
+                return {"category": "needs_unit_test", "reason": "fallback"}
+
+        return caller
+
     def get_tool_callers(self) -> dict[str, Callable]:
         """Convenience method returning a mapping of all LLM-backed tool callers."""
         return {
@@ -256,4 +281,5 @@ class OllamaClient:
             "run_classifier": self.get_file_classifier(),
             "judge": self.get_draft_judge(),
             "runtime_check": self.get_runtime_checker(),
+            "map_tests": self.get_test_role_evaluator(),
         }

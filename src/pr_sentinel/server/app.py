@@ -97,20 +97,7 @@ def run_pr_review_pipeline(payload: dict[str, Any], token: Optional[str] = None)
         p2_out = run_phase2(bb, is_phase1_completed=is_completed, state=state)
         print(f"--> [PR #{pr_number}] Phase 2: Result={p2_out.result}, {len(p2_out.inline_comments)} inline comment(s)", flush=True)
 
-        # 5. Publish Inline Comments to GitHub
-        for comment in p2_out.inline_comments:
-            post_inline_comment(
-                owner=owner,
-                repo=repo,
-                pull_number=pr_number,
-                commit_sha=head_sha,
-                path=comment["path"],
-                line=comment["line"],
-                body=comment["body"],
-                token=github_token,
-            )
-
-        # 6. Publish Summary Comment to PR Conversation
+        # 5. Consolidated Review Summary in PR Conversation (ADR-032: Single Comment Model)
         if p2_out.review_summary:
             post_pr_summary_comment(
                 owner=owner,
@@ -119,7 +106,7 @@ def run_pr_review_pipeline(payload: dict[str, Any], token: Optional[str] = None)
                 body=p2_out.review_summary,
                 token=github_token,
             )
-            print(f"--> [PR #{pr_number}] Posted summary comment to PR conversation", flush=True)
+            print(f"--> [PR #{pr_number}] Posted consolidated review summary to PR conversation", flush=True)
 
         # 7. Set Commit Status (ADR-022: Pure Advisory Model always uses state='success')
         desc = p2_out.status_description or ("PR Sentinel: Clean" if p2_out.result == "CLEAN" else "PR Sentinel: Findings")

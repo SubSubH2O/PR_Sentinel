@@ -23,8 +23,8 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
     "map_tests": ToolDefinition(
         name="map_tests",
         fn=map_tests,
-        requires_llm=False,
-        description="Pairs logic files with test files via AST verification",
+        requires_llm=True,
+        description="Pairs logic files with test files via two-stage AST scan and semantic agent fallback",
     ),
     "ast_test_check": ToolDefinition(
         name="ast_test_check",

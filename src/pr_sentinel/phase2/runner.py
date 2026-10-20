@@ -126,7 +126,7 @@ def run_phase2(
         else:
             status_desc = f"PR Sentinel: Review complete — {len(open_warnings)} suggestion(s) posted."
 
-        summary_body = render_review_summary(result, len(new_drafts), unchecked_files)
+        summary_body = render_review_summary(result, len(new_drafts), unchecked_files, drafts=new_drafts)
 
     elif new_history_leaks:
         # ADR-021: Secret removed from diff -> post advisory warning without blocking merge

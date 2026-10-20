@@ -159,3 +159,37 @@ def test_map_tests_rejects_unrelated_test_file():
     assert res["state"] == "missing_test"
     assert len(bb.covered_files) == 0
     assert len(bb.missing_tests) == 1
+
+
+def test_map_tests_stage2_agent_exempts_script():
+    bb = _setup_bb_for_mapping()
+    bb.files[0].path = "scripts/benchmark.py"
+    bb.logic_files[0].path = "scripts/benchmark.py"
+
+    def mock_agent_caller(file_path: str, diff: str, existing_tests: list[str]) -> dict:
+        return {"category": "script", "reason": "CLI script with main runner"}
+
+    res = map_tests(bb, "scripts/benchmark.py", llm_caller=mock_agent_caller)
+    assert res["status"] == "ok"
+    assert res["state"] == "covered"
+    assert res["test_files"] == ["role:script"]
+    assert len(bb.covered_files) == 1
+    assert len(bb.missing_tests) == 0
+    assert len(bb.comment_drafts) == 0
+
+
+def test_map_tests_stage2_agent_integration_covered():
+    bb = _setup_bb_for_mapping()
+    bb.files[0].path = "src/glue.py"
+    bb.logic_files[0].path = "src/glue.py"
+
+    def mock_agent_caller(file_path: str, diff: str, existing_tests: list[str]) -> dict:
+        return {"category": "integration_covered", "reason": "Tested via e2e pipeline test"}
+
+    res = map_tests(bb, "src/glue.py", llm_caller=mock_agent_caller)
+    assert res["status"] == "ok"
+    assert res["state"] == "covered"
+    assert res["test_files"] == ["role:integration_covered"]
+    assert len(bb.covered_files) == 1
+    assert len(bb.missing_tests) == 0
+    assert len(bb.comment_drafts) == 0
