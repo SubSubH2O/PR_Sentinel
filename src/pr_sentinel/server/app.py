@@ -23,11 +23,16 @@ from src.pr_sentinel.server.github import (
     fetch_pr_comments,
     fetch_pr_files,
     post_inline_comment,
+    post_pr_summary_comment,
     set_commit_status,
 )
 from src.pr_sentinel.server.security import verify_github_signature
 from src.pr_sentinel.server.state_recovery import reconstruct_pr_state
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
 load_dotenv()
 logger = logging.getLogger("pr_sentinel.server.app")
 
@@ -62,11 +67,14 @@ def run_pr_review_pipeline(payload: dict[str, Any], token: Optional[str] = None)
             return
 
         logger.info("Starting review for %s/%s PR #%d at commit %s", owner, repo, pr_number, head_sha[:7])
+        print(f"\n{'='*55}", flush=True)
+        print(f"--> [PR #{pr_number}] Starting Review for {owner}/{repo} (commit {head_sha[:7]})", flush=True)
 
         # 1. Fetch touched files and existing comments for restart-safe recovery
         raw_files = fetch_pr_files(owner, repo, pr_number, github_token)
         existing_comments = fetch_pr_comments(owner, repo, pr_number, github_token)
         state = reconstruct_pr_state(pr_number, existing_comments)
+        print(f"--> [PR #{pr_number}] Fetched {len(raw_files)} files, {len(existing_comments)} existing comments", flush=True)
 
         meta = PRMeta(
             pr_id=pr_number,
@@ -78,15 +86,16 @@ def run_pr_review_pipeline(payload: dict[str, Any], token: Optional[str] = None)
 
         # 2. Phase 0: Pre-AI Deterministic Triage
         bb, _ = run_phase0(meta, raw_files)
+        print(f"--> [PR #{pr_number}] Phase 0: {len(bb.logic_files)} logic, {len(bb.non_logic_files)} non-logic, {len(bb.secret_candidates)} secrets", flush=True)
 
-        # 3. Phase 1: AI Orchestrator & AST Tools
+        # 3. Phase 1: AI Orchestrator with Deterministic Policy & Semantic Tools
         client = OllamaClient()
-        dispatcher = client.get_dispatcher()
         tool_callers = client.get_tool_callers()
-        bb, is_completed = run_orchestrator(bb, dispatcher=dispatcher, tool_callers=tool_callers)
+        bb, is_completed = run_orchestrator(bb, tool_callers=tool_callers)
 
         # 4. Phase 2: Deduplication & Rendering
         p2_out = run_phase2(bb, is_phase1_completed=is_completed, state=state)
+        print(f"--> [PR #{pr_number}] Phase 2: Result={p2_out.result}, {len(p2_out.inline_comments)} inline comment(s)", flush=True)
 
         # 5. Publish Inline Comments to GitHub
         for comment in p2_out.inline_comments:
@@ -101,7 +110,18 @@ def run_pr_review_pipeline(payload: dict[str, Any], token: Optional[str] = None)
                 token=github_token,
             )
 
-        # 6. Set Commit Status (ADR-022: Pure Advisory Model always uses state='success')
+        # 6. Publish Summary Comment to PR Conversation
+        if p2_out.review_summary:
+            post_pr_summary_comment(
+                owner=owner,
+                repo=repo,
+                pull_number=pr_number,
+                body=p2_out.review_summary,
+                token=github_token,
+            )
+            print(f"--> [PR #{pr_number}] Posted summary comment to PR conversation", flush=True)
+
+        # 7. Set Commit Status (ADR-022: Pure Advisory Model always uses state='success')
         desc = p2_out.status_description or ("PR Sentinel: Clean" if p2_out.result == "CLEAN" else "PR Sentinel: Findings")
         set_commit_status(
             owner=owner,
@@ -111,6 +131,8 @@ def run_pr_review_pipeline(payload: dict[str, Any], token: Optional[str] = None)
             description=desc,
             token=github_token,
         )
+        print(f"--> [PR #{pr_number}] Commit status set to 'success' ({desc})", flush=True)
+        print(f"{'='*55}\n", flush=True)
 
         logger.info("Finished review for %s/%s PR #%d", owner, repo, pr_number)
 
@@ -157,6 +179,7 @@ async def github_webhook(
         return JSONResponse(status_code=200, content={"status": "ignored", "reason": f"unhandled_action_{action}"})
 
     pr_number = payload.get("pull_request", {}).get("number")
+    print(f"--> [Webhook] Received '{x_github_event}.{action}' for PR #{pr_number}. Queued background review (202 Accepted).", flush=True)
 
     # 4. Dispatch background review and return 202 immediately to beat GitHub 10s timeout
     background_tasks.add_task(run_pr_review_pipeline, payload)

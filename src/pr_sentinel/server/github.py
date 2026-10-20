@@ -71,6 +71,26 @@ def post_inline_comment(
         return None
 
 
+def post_pr_summary_comment(
+    owner: str,
+    repo: str,
+    pull_number: int,
+    body: str,
+    token: str,
+) -> Optional[dict[str, Any]]:
+    """Posts a top-level review summary comment in the PR conversation tab."""
+    url = f"{GITHUB_API_BASE}/repos/{owner}/{repo}/issues/{pull_number}/comments"
+    payload = {"body": body}
+    try:
+        with httpx.Client(headers=_headers(token), timeout=20.0) as client:
+            resp = client.post(url, json=payload)
+            resp.raise_for_status()
+            return resp.json()
+    except Exception as e:
+        logger.error("Failed to post summary comment to %s/%s PR #%s: %s", owner, repo, pull_number, e)
+        return None
+
+
 def set_commit_status(
     owner: str,
     repo: str,

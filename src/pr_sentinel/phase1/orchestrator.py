@@ -58,10 +58,12 @@ def run_orchestrator(
     callers = tool_callers or {}
 
     logger.info("Starting Phase 1 Orchestrator loop (step_cap=%d)", step_cap)
+    print(f"--> [Phase 1] Starting Orchestrator loop (max_steps={step_cap})...", flush=True)
 
     while step < step_cap:
         if gate_rejections >= 3:
             logger.warning("Safety fuse tripped: 3 gate rejections reached without resolution.")
+            print("  --> [Phase 1] Safety fuse tripped: 3 gate rejections.", flush=True)
             return (bb, False)
 
         summary = get_blackboard_summary(bb)
@@ -80,22 +82,28 @@ def run_orchestrator(
         if tool_def.requires_llm and tool_name in callers:
             kwargs["llm_caller"] = callers[tool_name]
 
+        print(f"  --> [Step {step + 1}/{step_cap}] Calling {tool_name} {tool_args or ''}", flush=True)
+
         # Execute tool
         try:
             if tool_name == "finish":
                 res = tool_def.fn(bb)
                 if res.get("complete") is True:
                     logger.info("Completion Gate passed successfully at step %d.", step + 1)
+                    print(f"  --> [Step {step + 1}] Gate passed! Phase 1 complete.", flush=True)
                     return (bb, True)
                 else:
                     gate_rejections += 1
                     logger.info("Completion Gate rejected (%d/3): %s", gate_rejections, res.get("missing"))
+                    print(f"  --> [Step {step + 1}] Gate rejected ({gate_rejections}/3): {res.get('missing')}", flush=True)
             else:
                 res = tool_def.fn(bb, **kwargs)
         except Exception as e:
             logger.exception("Error executing tool '%s': %s", tool_name, e)
+            print(f"  --> [Step {step + 1}] Error in {tool_name}: {e}", flush=True)
 
         step += 1
 
     logger.warning("Safety fuse tripped: exceeded max steps (%d).", step_cap)
+    print(f"  --> [Phase 1] Safety fuse tripped: exceeded max steps ({step_cap}).", flush=True)
     return (bb, False)

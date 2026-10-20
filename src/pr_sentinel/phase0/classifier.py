@@ -36,6 +36,17 @@ ASSET_EXTENSIONS = {
     ".csv",
 }
 
+# Configuration and environment files
+CONFIG_EXTENSIONS = {".toml", ".yaml", ".yml", ".json", ".ini", ".cfg", ".conf"}
+CONFIG_NAMES = {
+    ".gitignore",
+    ".gitattributes",
+    ".dockerignore",
+    ".editorconfig",
+    ".env.example",
+    ".gitleaks.toml",
+}
+
 
 def classify_by_rules(file: PRFile) -> Optional[SkippedFile | NonLogicFile]:
     """Classify a PR file using deterministic path, name, and extension rules.
@@ -65,7 +76,11 @@ def classify_by_rules(file: PRFile) -> Optional[SkippedFile | NonLogicFile]:
     if suffix in ASSET_EXTENSIONS:
         return NonLogicFile(path=file.path, by="rule")
 
-    # 5. Test files are non-logic (they provide tests, but do not require tests)
+    # 5. Configuration, metadata, and environment files are non-logic
+    if suffix in CONFIG_EXTENSIONS or file_name in CONFIG_NAMES or file_name.startswith(".env."):
+        return NonLogicFile(path=file.path, by="rule")
+
+    # 6. Test files are non-logic (they provide tests, but do not require tests)
     path_lower = file.path.lower()
     if (
         "test" in path_lower
