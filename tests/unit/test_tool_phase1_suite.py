@@ -8,7 +8,6 @@ from src.pr_sentinel.models.blackboard import (
     PRFile,
     PRMeta,
     SecretCandidate,
-    SecretVerdict,
 )
 from src.pr_sentinel.phase1.tools.finish import finish
 from src.pr_sentinel.phase1.tools.inspect import get_blackboard_summary, get_diff

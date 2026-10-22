@@ -11,71 +11,14 @@ from src.pr_sentinel.phase1.protocols import (
 )
 from src.pr_sentinel.phase1.tools.classifier import ClassifierResponse
 from src.pr_sentinel.phase1.tools.judge import JudgeResponse
-from src.pr_sentinel.phase1.tools.role_classify import RoleClassifyResponse
 from src.pr_sentinel.phase1.tools.runtime_check import RuntimeChecker, RuntimeFinding
 from src.pr_sentinel.phase1.tools.secret_verify import SecretVerifyResponse
 
 logger = logging.getLogger("pr_sentinel.llm.ollama")
 
-DISPATCHER_SYSTEM_PROMPT = """You are the AI Orchestrator for PR Sentinel, an automated code review bot.
-Your job is to inspect the blackboard summary and call the next tool to complete all required checks.
-
-Available tools and their exact argument signatures:
-1. "run_secret_verify": args: {"ids": ["candidate_id", ...]}
-2. "run_classifier": args: {"paths": ["path/to/file", ...]}
-3. "map_tests": args: {"logic_path": "path/to/logic_file"}
-4. "ast_test_check": args: {"logic_path": "path/to/logic_file"}
-5. "async_check": args: {"logic_path": "path/to/logic_file"}
-6. "runtime_check": args: {"logic_path": "path/to/logic_file"}
-7. "judge": args: {"draft_ids": ["draft_id", ...]}
-8. "finish": args: {}
-
-Rules:
-- If there are unresolved_secrets, call run_secret_verify.
-- If there are unclassified_files, call run_classifier.
-- If there are unmapped_logic_files, call map_tests.
-- If there are pending_ast_test_checks, call ast_test_check.
-- If there are pending_async_checks, call async_check.
-- If there are pending_runtime_checks, call runtime_check.
-- If there are pending_judge_drafts, call judge.
-- When all pending lists are empty, call finish.
-
-Return ONLY a JSON object: {"tool": "<tool_name>", "args": {<exact_args>}}."""
-
-
-def normalize_tool_args(tool: str, args: dict[str, Any]) -> dict[str, Any]:
-    """Defensively maps common model argument aliases to the required parameters."""
-    normalized = dict(args)
-
-    if tool == "run_secret_verify":
-        if "secrets" in normalized and "ids" not in normalized:
-            normalized["ids"] = normalized.pop("secrets")
-        elif "candidate_ids" in normalized and "ids" not in normalized:
-            normalized["ids"] = normalized.pop("candidate_ids")
-
-    elif tool == "run_classifier":
-        if "files" in normalized and "paths" not in normalized:
-            normalized["paths"] = normalized.pop("files")
-        elif "path" in normalized and "paths" not in normalized:
-            normalized["paths"] = [normalized.pop("path")]
-
-    elif tool in ("map_tests", "ast_test_check", "async_check", "runtime_check"):
-        if "path" in normalized and "logic_path" not in normalized:
-            normalized["logic_path"] = normalized.pop("path")
-        elif "file" in normalized and "logic_path" not in normalized:
-            normalized["logic_path"] = normalized.pop("file")
-
-    elif tool == "judge":
-        if "ids" in normalized and "draft_ids" not in normalized:
-            normalized["draft_ids"] = normalized.pop("ids")
-        elif "draft_id" in normalized and "draft_ids" not in normalized:
-            normalized["draft_ids"] = [normalized.pop("draft_id")]
-
-    return normalized
-
 
 class OllamaClient:
-    """Isolated Ollama provider implementing Dispatcher and semantic Tool callers."""
+    """Isolated Ollama provider implementing Strategic Planner and semantic Tool callers."""
 
     def __init__(
         self,
@@ -104,21 +47,6 @@ class OllamaClient:
         resp.raise_for_status()
         content = resp.json()["choices"][0]["message"]["content"]
         return json.loads(content)
-
-    def get_dispatcher(self) -> Callable[[dict], dict]:
-        """Returns the orchestrator tool dispatch function."""
-        def dispatcher(summary: dict) -> dict:
-            user_msg = f"Current Blackboard Summary:\n{json.dumps(summary, indent=2)}\n\nWhat tool should be called next?"
-            try:
-                data = self._call_json(DISPATCHER_SYSTEM_PROMPT, user_msg)
-                tool = data.get("tool", "")
-                args = normalize_tool_args(tool, data.get("args", {}))
-                return {"tool": tool, "args": args}
-            except Exception as e:
-                logger.exception("Ollama dispatch error: %s", e)
-                return {"tool": "finish", "args": {}}
-
-        return dispatcher
 
     def get_secret_verifier(self) -> SecretVerifier:
         """Returns caller for run_secret_verify."""

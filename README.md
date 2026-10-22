@@ -1,166 +1,91 @@
-# PR Sentinel 🛡️
+# PR Sentinel
 
-PR Sentinel is an automated GitHub Pull Request pre-review bot built with TypeScript and Node.js. It acts as an automated quality gate for opened and updated pull requests, executing a fail-fast hybrid pipeline: zero-latency static security gates (Gitleaks, SSRF & Private IP detector) followed by context-enriched AI semantic review with strict JSON schema constraints.
+Automated GitHub Pull Request pre-review bot powered by Python, Tree-sitter AST analysis, and local LLMs. It acts as an automated advisory reviewer, executing zero-token deterministic security checks before allocating a bounded AI budget for deep semantic code review.
 
----
+## Architecture
 
-## Key Features
+PR Sentinel operates as a 4-phase review pipeline:
 
-- **Fail-Fast Defense-in-Depth**:
-  - **Secret Detection**: In-memory Gitleaks pipe catches hardcoded credentials (API tokens, private keys) in <30ms with zero LLM token cost.
-  - **SSRF & Private IP Gate**: Deterministic static scanner detects cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`), RFC 1918 private subnets (`10.x`, `172.16.x`, `192.168.x`), and development loopbacks (`localhost`) before calling any AI models.
-- **Missing Test Detection**: Flags newly added logic files lacking unit test suites, with a targeted micro-LLM gate to verify real behavioral modifications vs cosmetic changes.
-- **Cross-File Context Enrichment**: Parses local relative imports touched in the PR diff, fetches linked dependencies from the repository file tree in RAM, and extracts a 50-line symbol window to give the reviewer cross-file awareness.
-- **Strict Code Gate**: Enforces read-only rules in prompt instructions and deterministically drops any comments targeting unmodified reference files, preventing hallucinated phantom comments.
-- **Universal LLM Support**: OpenAI-compatible client allows zero-code switching between local Ollama (`qwen2.5-coder:3b`), OpenAI (`gpt-4o-mini`), Google Gemini, Groq, or DeepSeek via `.env`.
-- **Timing-Safe Webhook Receiver**: Built with Express and `crypto.timingSafeEqual` on raw byte buffers to eliminate HMAC SHA-256 whitespace timing attacks.
+- **Phase 0: Deterministic Triage (< 50ms)**
+  Runs zero-token static analysis on incoming pull request diffs. Executes a native Gitleaks pipe for credential scanning with in-place diff redaction, and uses Tree-sitter parsers (Python, TypeScript) to categorize files into logic vs. non-logic (filtering out docs, lockfiles, images, and type declarations).
+- **Phase 1: Strategic AI Review Pipeline**
+  Extracts lightweight `FileSignature`s (paths, line counts, touched symbols, imports) without full diff bloat. An LLM Strategic Planner triages risk and allocates a bounded budget ($\le 5$ high-risk files) for deep semantic runtime inspection. Mandatory deterministic checks (secret verification, AST test mapping, floating promise detection) execute unconditionally before a completion gate verifies all invariants.
+- **Phase 2: Deduplication & Consolidated Reporting**
+  Reconciles findings against historical PR comments via diff fingerprints to prevent duplicate alerts. Formats findings into a single Markdown summary table posted directly to the PR conversation tab under a Pure Advisory posture (`state="success"`).
+- **Phase 3: Webhook Ingestion & State Recovery**
+  FastAPI server verifies GitHub HMAC SHA-256 webhook signatures and returns an immediate `202 Accepted` to stay within GitHub's 10-second timeout. Stateless restart safety reconstructs review history directly from hidden comment markers (`<!-- prbot:... -->`) without external databases.
 
----
+## Features
 
-## Review Pipeline Architecture
+- **In-Memory Secret Detection**: Scans diffs with Gitleaks and automatically redacts exposed credentials in-place before any downstream LLM invocation.
+- **Strategic Review Planner**: Eliminates context bloat and token exhaustion by evaluating lightweight signatures and bounding LLM inspection to high-risk files.
+- **2-Stage Test Discovery**: Combines fast AST import scanning across the test suite with fallback semantic role classification to flag missing tests accurately.
+- **Async & Runtime Defect Detection**: Detects unhandled promises, floating async calls in route consumers, and semantic runtime bugs.
+- **Single Summary Report**: Consolidates all blockers, warnings, and notices into one cleanly formatted PR conversation comment instead of noisy inline threads.
+- **Pure Advisory Model**: Never blocks PR merges—empowers developers with actionable feedback while keeping CI pipelines green.
+- **Stateless Operation**: Recovers state directly from GitHub discussion threads, requiring no database infrastructure.
 
-```
-[ Developer opens/updates PR on GitHub ]
-                    │
-                    ▼
-[ 1. Webhook Ingestion & Security ]
-  • Express receiver catches POST /webhook
-  • crypto.timingSafeEqual verifies HMAC SHA-256 signature
-                    │
-                    ▼
-[ 2. GitHub Service (Octokit) ]
-  • Fetches raw git diff for the PR
-  • Fetches repository tree once into memory
-                    │
-                    ▼
-[ 3. Review Pipeline (Fail-Fast Hierarchy) ]
-  │
-  ├──► Gate 1A: Gitleaks Secret Gate (0 tokens, <30ms)
-  │     └── Scans diff chunks for 160+ industry token signatures
-  │
-  ├──► Gate 1B: SSRF & Private IP Gate (0 tokens, <1ms)
-  │     └── Flags cloud metadata, RFC 1918 subnets, and localhost
-  │
-  ├──► Gate 2: Missing Test Gate (Targeted micro-prompt)
-  │     └── Verifies if modified logic files have matching tests
-  │
-  └──► Gate 3: Context Enrichment & Semantic Review (Full LLM)
-        ├── Slices 50-line symbol context from imported files
-        ├── Evaluates diff + context against strict JSON schema
-        └── Code Gate: Drops comments on unmodified reference files
-                    │
-                    ▼
-[ 4. Dispatcher ]
-  • Merges comments across all gates
-  • Posts structured inline review comments back to the GitHub PR
-```
+## Prerequisites
 
----
+- **Python**: 3.11 or higher
+- **Gitleaks**: Installed and available in `PATH` (`brew install gitleaks` on macOS, or via package manager on Linux)
+- **LLM Provider**: [Ollama](https://ollama.ai) running locally with `qwen2.5-coder:7b` (or any OpenAI-compatible API endpoint)
+- **GitHub Token**: Personal Access Token (or GitHub App token) with `pull_requests:write` permission
 
-## Getting Started
+## Installation
 
-### Prerequisites
-
-- Node.js v20+
-- [Gitleaks](https://github.com/gitleaks/gitleaks) installed (`brew install gitleaks` on macOS)
-- [Ollama](https://ollama.ai) running locally with `qwen2.5-coder:3b` (or a cloud LLM API key)
-
-### Installation
-
+1. Clone the repo:
 ```bash
 git clone https://github.com/SubSubH2O/PR_Sentinel.git
 cd PR_Sentinel
-npm install
 ```
 
-### Environment Configuration
+2. Install dependencies:
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
 
-Copy `.env.example` to `.env`:
-
+3. Configure:
 ```bash
 cp .env.example .env
 ```
-
-Edit `.env`:
-
+Edit `.env` with your credentials:
 ```env
-# GitHub Configuration
-GITHUB_WEBHOOK_SECRET=your_webhook_secret
-GITHUB_TOKEN=ghp_your_github_personal_access_token
-
-# LLM Configuration (Default: Local Ollama)
+GITHUB_TOKEN=ghp_your_github_token
+WEBHOOK_SECRET=your_webhook_hmac_secret
+PORT=3000
 LLM_BASE_URL=http://localhost:11434/v1
 LLM_API_KEY=ollama
-LLM_MODEL=qwen2.5-coder:3b
-
-# To switch to OpenAI:
-# LLM_BASE_URL=https://api.openai.com/v1
-# LLM_API_KEY=sk-...
-# LLM_MODEL=gpt-4o-mini
+LLM_MODEL=qwen2.5-coder:7b-instruct-q3_K_M
 ```
 
----
+## Usage
 
-## Running the Application
-
-### 1. Start the Webhook Server
-
+### Start the Webhook Server
 ```bash
-npx tsx src/server/index.ts
+uvicorn src.pr_sentinel.server.app:app --host 0.0.0.0 --port 3000
 ```
 
-The server starts on port `3000` (or `PORT` specified in `.env`).
-
-### 2. Forward Webhooks in Local Development
-
-Use [smee.io](https://smee.io) to deliver GitHub webhook payloads to your local machine:
-
+### Forward Webhooks in Local Development
+Deliver GitHub webhook payloads to your local server using a forwarding proxy (such as [smee.io](https://smee.io)):
 ```bash
-npx smee-client -u https://smee.io/YOUR_SMEE_CHANNEL -t http://localhost:3000/webhook
+npx smee-client -u https://smee.io/YOUR_CHANNEL -t http://localhost:3000/webhook
 ```
 
-### 3. Configure GitHub Webhook
-
-1. Go to your GitHub Repository -> **Settings** -> **Webhooks** -> **Add webhook**.
-2. **Payload URL**: Your smee.io URL (or public server URL).
+### GitHub Webhook Configuration
+1. Navigate to your repository on GitHub: **Settings** -> **Webhooks** -> **Add webhook**.
+2. **Payload URL**: `https://your-domain.com/webhook` (or your smee forwarding URL).
 3. **Content type**: `application/json`.
-4. **Secret**: The secret matching `GITHUB_WEBHOOK_SECRET` in `.env`.
+4. **Secret**: Value matching `WEBHOOK_SECRET` in `.env`.
 5. **Events**: Select **Pull requests**.
 
----
-
-## Running Tests
-
-PR Sentinel includes an exhaustive test suite covering all gates and synthetic diff fixtures:
-
+### Run Test Suite
 ```bash
-# Run the omnibus end-to-end pipeline test
-npm test
+# Run all unit tests
+pytest
 
-# Run all test suites (SSRF, Test Detector, Context Resolver, Omnibus)
-npm run test:all
+# Run the 100-PR benchmark evaluation suite
+python scripts/run_benchmark_100.py
 ```
-
----
-
-## Docker Deployment
-
-PR Sentinel includes a self-contained production `Dockerfile` bundling Node 20 and the `gitleaks` binary:
-
-```bash
-# Build the Docker image
-docker build -t pr-sentinel .
-
-# Run the container with environment variables
-docker run -d \
-  -p 3000:3000 \
-  --env-file .env \
-  --name pr-sentinel \
-  pr-sentinel
-```
-
----
-
-## License
-
-ISC

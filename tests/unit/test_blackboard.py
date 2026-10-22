@@ -7,7 +7,6 @@ from src.pr_sentinel.models.blackboard import (
     NonLogicFile,
     PRFile,
     PRMeta,
-    SkippedFile,
 )
 
 

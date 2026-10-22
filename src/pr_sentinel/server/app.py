@@ -22,7 +22,6 @@ from src.pr_sentinel.phase2.runner import run_phase2
 from src.pr_sentinel.server.github import (
     fetch_pr_comments,
     fetch_pr_files,
-    post_inline_comment,
     post_pr_summary_comment,
     set_commit_status,
 )

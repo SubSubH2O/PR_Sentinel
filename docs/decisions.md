@@ -604,4 +604,23 @@
       - Combined 200-PR Total: **82.9% exact accuracy (467/563)**, **92.5% binary accuracy (521/563)**, 96.7% blocker recall (146/151).
     - Reduced review latency by ~32% (from 6.93s/commit to 4.86s/commit) with **0 timeouts, crashes, or fuse blowouts** across all 563 commits.
 
+## ADR-034: Dead Architecture Pruning & Micro-Stepping Deprecation
+* **Date**: 2026-10-22
+* **Decision**:
+  1. **Prune Legacy Turn-by-Turn Dispatcher Artifacts**:
+     - Remove `default_policy_dispatcher` from `orchestrator.py` and its standalone test in `test_strategic_orchestrator.py`.
+     - Remove `DISPATCHER_SYSTEM_PROMPT`, `normalize_tool_args`, and `get_dispatcher` from `ollama.py`.
+     - Remove obsolete `Dispatcher` and `RoleClassifier` protocol declarations from `protocols.py`.
+  2. **Prune Legacy Inline Comment Endpoint**:
+     - Remove `post_inline_comment` from `github.py` following the adoption of single consolidated PR summary reports (ADR-032).
+  3. **Purge Unused Imports & Clean Static Footprint**:
+     - Strip unreferenced imports across `src/` and `tests/` flagged by `ruff` and `vulture`.
+* **Alternatives Considered**:
+  1. *Retain `default_policy_dispatcher` as backup*: Dead code that is never invoked in production (`run_orchestrator` directly executes `run_strategic_pipeline`) creates cognitive overhead and misleads developers into believing turn-by-turn fallback is active.
+  2. *Keep `post_inline_comment` "just in case"*: ADR-032 established that multiple inline comments spam PR reviewers and trigger notification fatigue; single summary table is the permanent reporting strategy.
+* **Rationale**:
+  - Eliminates 186 lines of dead code and obsolete prompt templates.
+  - Keeps the codebase aligned 1:1 with ADR-032 and ADR-033 architectures.
+  - Guarantees clean static analysis checks (`ruff`, `vulture`) and 100% green test suite (116/116 unit tests).
+
 

@@ -46,5 +46,16 @@
 - [x] Step 2: Implement compact signature extraction in Phase 0 / Intake (`src/pr_sentinel/phase0/signature.py`)
 - [x] Step 3: Implement batch executor & heuristic fallback plan in Phase 1 (`src/pr_sentinel/phase1/orchestrator.py`, `src/pr_sentinel/phase1/planner.py`)
 - [x] Step 4: Implement LLM strategic planner prompt & parser (`src/pr_sentinel/llm/ollama.py`)
-- [x] Step 5: Benchmark against PR #16 and evaluate orchestration call reduction and finding recall
+- [x] Step 5: Benchmark against PR #16 and 200-PR live evaluation suite (ADR-033)
+
+## Phase 5: Codebase Hardening & Dead Code Pruning (Complete)
+- [x] Prune legacy turn-by-turn dispatcher, `DISPATCHER_SYSTEM_PROMPT`, and obsolete protocols (ADR-034)
+- [x] Prune legacy inline comment handler (`post_inline_comment`) superseded by single summary report (ADR-032)
+- [x] Clean up unused imports across `src/` and `tests/`
+- [x] Sync developer README, architecture documentation, and unit tests (116 tests passing)
+
+## Upcoming Priorities
+- [ ] Expand multi-language AST coverage (Go / Rust tree-sitter adapter queries)
+- [ ] CI pipeline automation: Run unit tests and evaluation suite on pull requests
+
 
