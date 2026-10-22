@@ -25,8 +25,7 @@ from src.pr_sentinel.phase2.runner import run_phase2
 from src.pr_sentinel.server.github import (
     fetch_pr_comments,
     fetch_pr_files,
-    post_inline_comment,
-    set_commit_status,
+    post_pr_summary_comment,
 )
 from src.pr_sentinel.server.state_recovery import reconstruct_pr_state
 
@@ -103,7 +102,6 @@ def main():
 
     if args.post:
         print("\n🚀 Publishing consolidated review summary to GitHub...")
-        from src.pr_sentinel.server.github import post_pr_summary_comment
         if p2_out.review_summary:
             res = post_pr_summary_comment(
                 owner=owner,

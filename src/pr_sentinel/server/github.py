@@ -25,9 +25,11 @@ def fetch_pr_files(owner: str, repo: str, pull_number: int, token: str) -> list[
     # Convert to PR Sentinel raw_files blackboard format
     out = []
     for f in raw_list:
+        raw_status = f.get("status", "modified")
+        status = "deleted" if raw_status == "removed" else raw_status
         out.append({
             "path": f.get("filename", ""),
-            "status": f.get("status", "modified"),
+            "status": status,
             "blob_sha": f.get("sha", "")[:7],
             "diff": f.get("patch", ""),
         })
