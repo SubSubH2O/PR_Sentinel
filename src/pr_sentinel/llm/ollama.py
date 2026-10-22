@@ -68,6 +68,8 @@ def normalize_tool_args(tool: str, args: dict[str, Any]) -> dict[str, Any]:
     elif tool == "judge":
         if "ids" in normalized and "draft_ids" not in normalized:
             normalized["draft_ids"] = normalized.pop("ids")
+        elif "draft_id" in normalized and "draft_ids" not in normalized:
+            normalized["draft_ids"] = [normalized.pop("draft_id")]
 
     return normalized
 

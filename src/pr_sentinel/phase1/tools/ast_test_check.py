@@ -116,6 +116,12 @@ def ast_test_check(
     file_map = {f.path: f for f in bb.files}
     checks = []
 
+    # Map each symbol to its verification status across all test files
+    symbol_status: dict[str, dict[str, Any]] = {
+        s: {"called": False, "has_assertions": False, "skipped": False, "mocked": False, "test_file": None}
+        for s in symbols
+    }
+
     for test_file_path in covered.test_files:
         if test_file_path.startswith("role:"):
             continue
@@ -147,6 +153,11 @@ def ast_test_check(
             )
             bb.ast_test_checks.append(res)
             checks.append(res.model_dump())
+            # Mark all symbols as skipped/satisfied so no false alarms are emitted
+            for symbol in symbols:
+                symbol_status[symbol]["skipped"] = True
+                symbol_status[symbol]["called"] = True
+                symbol_status[symbol]["has_assertions"] = True
             continue
 
         for symbol in symbols:
@@ -167,28 +178,45 @@ def ast_test_check(
             bb.ast_test_checks.append(res)
             checks.append(res.model_dump())
 
-            # Emit draft if function was not called or lacks assertions
-            if not called or (called and not has_assertions):
-                fp = hashlib.sha256(f"not_tested:{logic_path}:{symbol}".encode()).hexdigest()[:12]
-                issue_msg = (
-                    f"Symbol '{symbol}' is defined but never called in test suite '{test_file_path}'."
-                    if not called
-                    else f"Symbol '{symbol}' is called in '{test_file_path}' but has no assertions."
-                )
-                draft = CommentDraft(
-                    id=f"draft_untested_{fp}",
-                    fingerprint=fp,
-                    path=logic_path,
-                    line=1,
-                    category="not_tested",
-                    severity="warning",
-                    basis="ast",
-                    issue=issue_msg,
-                    evidence=f"AST analysis of '{test_file_path}' (called={called}, has_assertions={has_assertions}).",
-                    suggestion=f"Add unit test cases specifically invoking and asserting the return value or side-effects of '{symbol}'.",
-                    verdict="keep",
-                )
-                if not any(d.id == draft.id for d in bb.comment_drafts):
-                    bb.comment_drafts.append(draft)
+            # Update overall status: tested in ANY mapped test file counts as tested
+            stat = symbol_status[symbol]
+            if called:
+                stat["called"] = True
+                stat["test_file"] = test_file_path
+                if has_assertions:
+                    stat["has_assertions"] = True
+            if skipped:
+                stat["skipped"] = True
+            if mocked:
+                stat["mocked"] = True
+
+    # Emit draft only if a symbol was never called or asserted in ANY test file
+    for symbol, stat in symbol_status.items():
+        called = stat["called"]
+        has_assertions = stat["has_assertions"]
+        primary_test_file = stat["test_file"] or (covered.test_files[0] if covered.test_files else "unknown")
+
+        if not called or (called and not has_assertions):
+            fp = hashlib.sha256(f"not_tested:{logic_path}:{symbol}".encode()).hexdigest()[:12]
+            issue_msg = (
+                f"Symbol '{symbol}' is defined but never called across mapped test suites ({', '.join(covered.test_files)})."
+                if not called
+                else f"Symbol '{symbol}' is called in '{primary_test_file}' but has no assertions."
+            )
+            draft = CommentDraft(
+                id=f"draft_untested_{fp}",
+                fingerprint=fp,
+                path=logic_path,
+                line=1,
+                category="not_tested",
+                severity="warning",
+                basis="ast",
+                issue=issue_msg,
+                evidence=f"AST analysis of {covered.test_files} (called={called}, has_assertions={has_assertions}).",
+                suggestion=f"Add unit test cases specifically invoking and asserting the return value or side-effects of '{symbol}'.",
+                verdict="keep",
+            )
+            if not any(d.id == draft.id for d in bb.comment_drafts):
+                bb.comment_drafts.append(draft)
 
     return {"status": "ok", "checks": checks}

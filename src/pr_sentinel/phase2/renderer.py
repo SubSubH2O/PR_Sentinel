@@ -60,16 +60,15 @@ def render_review_summary(
         ]
         if drafts:
             lines.extend([
-                "| Severity | Category | Location | Issue | Recommendation |",
-                "| :--- | :--- | :--- | :--- | :--- |",
+                "| Severity | Category | Location | Issue |",
+                "| :--- | :--- | :--- | :--- |",
             ])
             for d in drafts:
                 sev_icon = "🛑" if d.severity == "blocker" else ("⚠️" if d.severity == "warning" else "ℹ️")
                 loc = f"`{d.path}#L{d.line}`"
                 cat = d.category.replace("_", " ").title()
                 issue = d.issue.replace("|", "/")
-                sugg = (d.suggestion or d.evidence or "").replace("|", "/")
-                lines.append(f"| {sev_icon} {d.severity.upper()} | {cat} | {loc} | {issue} | {sugg} |")
+                lines.append(f"| {sev_icon} {d.severity.upper()} | {cat} | {loc} | {issue} |")
             lines.append("")
 
     # ADR-019: Disclosure footer when findings exist and some files were unchecked/skipped
