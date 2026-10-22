@@ -5,7 +5,7 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
@@ -35,7 +35,6 @@ def evaluate_benchmark(
     with open(dataset_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    meta_info = data.get("meta", {})
     prs = data.get("pull_requests", [])
     if not prs and "commits" in data:
         prs = [data]
