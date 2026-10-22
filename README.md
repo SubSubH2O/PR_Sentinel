@@ -5,11 +5,29 @@ Automated GitHub Pull Request pre-review bot that combines zero-token static ana
 ## Architecture
 
 ```mermaid
-flowchart LR
-    GH([GitHub PR]) --> P0["Phase 0: Triage\n(Gitleaks & AST)"]
-    P0 --> P1["Phase 1: Strategic Review\n(LLM Planner & Invariants)"]
-    P1 --> P2["Phase 2: Post-Process\n(Deduplication & Summary Table)"]
-    P2 --> PR([PR Comment & Status])
+flowchart TD
+    GH([GitHub PR Event]) --> Webhook["FastAPI Server (202 Accepted)"]
+
+    subgraph P0["Phase 0: Deterministic Triage (< 50ms)"]
+        Webhook --> Gitleaks["Gitleaks Diff Redaction"]
+        Gitleaks --> AST["Tree-sitter AST Classification"]
+        AST --> Sigs["Extract FileSignatures"]
+    end
+
+    subgraph P1["Phase 1: Strategic AI Review (ADR-033)"]
+        Sigs --> PreChecks["Mandatory Pre-Checks (Secrets, 2-Stage Tests, Async)"]
+        PreChecks --> Planner["Strategic Planner LLM (Risk Triage <= 5 files)"]
+        Planner --> Batch["Batch runtime_check & Judge Noise Filter"]
+        Batch --> Gate{"Completion Gate (8 Invariants)"}
+    end
+
+    subgraph P2["Phase 2: Deduplication & Reporting"]
+        Gate -->|Pass| Dedupe["Diff-Fingerprint Deduplication vs PRState"]
+        Dedupe --> Table["Consolidated Markdown Summary Table"]
+        Table --> Publish["Post PR Comment & Status: state='success'"]
+    end
+
+    Publish --> PR([PR Updated & Green])
 ```
 
 - **Phase 0 (Deterministic Triage)**: Scans diffs with Gitleaks for secrets (<50ms), redacts tokens in-place, and classifies files using Tree-sitter AST.
