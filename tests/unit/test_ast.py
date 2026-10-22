@@ -44,3 +44,24 @@ export const getUser = async (id: string) => {
 def test_unsupported_language_returns_ambiguous():
     assert check_ast_logic("func main() {}", "go") == "ambiguous"
     assert check_ast_logic("def hello; end", "ruby") == "ambiguous"
+
+
+def test_isolated_inner_statement_without_function_header_is_logic():
+    """
+    Proves that when an inner line changes (e.g. function call or assignment)
+    without including the outer function declaration or enclosing if/loop in the diff,
+    Tree-sitter still correctly identifies it as executable logic.
+    """
+    # 1. Isolated Python function call / assignment from inside a method
+    py_inner_line = "h = calculate_bonus(user)"
+    assert check_ast_logic(py_inner_line, "python") == "logic"
+
+    # 2. Isolated TypeScript function call from inside an if block
+    ts_inner_line = "calculateFreeShipping(order);"
+    assert check_ast_logic(ts_inner_line, "typescript") == "logic"
+
+    # 3. Isolated variable mutation (e.g. h++)
+    ts_mutation_line = "h++;"
+    # An expression statement with update is executable logic
+    assert check_ast_logic(ts_mutation_line, "typescript") == "logic"
+

@@ -1,41 +1,66 @@
+import json
 import re
+import shutil
+import subprocess
 from typing import Tuple
 
 from src.pr_sentinel.models.blackboard import SecretCandidate
 
 HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
-PATTERNS = {
-    "aws_key": re.compile(r"\b(AKIA[0-9A-Z]{16})\b"),
-    "github_token": re.compile(r"\b(gh[pousr]_[A-Za-z0-9_]{36,255})\b"),
-    "openai_key": re.compile(r"\b(sk-[A-Za-z0-9_-]{20,})\b"),
-    "private_key": re.compile(r"-----BEGIN [A-Z ]+ PRIVATE KEY-----"),
+# Rule name normalization for Gitleaks rule IDs
+GITLEAKS_RULE_MAP = {
+    "aws-access-token": "aws_key",
+    "aws-access-token-loose": "aws_key",
+    "github-pat": "github_token",
+    "github-fine-grained-pat": "github_token",
+    "stripe-api-token": "stripe_key",
+    "slack-bot-token": "slack_token",
+    "slack-user-token": "slack_token",
+    "gcp-api-key": "google_api_key",
+    "sendgrid-api-token": "sendgrid_key",
+    "openai-api-key": "openai_key",
+    "generic-api-key": "generic_high_entropy",
 }
 
 
 def mask_secret(raw: str) -> str:
     """Mask a secret showing only its prefix for safe identification."""
-    if len(raw) > 4:
-        return raw[:4] + "****"
-    return raw[:2] + "****"
+    return raw[:4] + "****" if len(raw) > 4 else "****"
+
+
+def _scan_with_gitleaks(diff: str) -> list[dict]:
+    """Runs Gitleaks over diff via pipe if gitleaks is installed."""
+    if not shutil.which("gitleaks"):
+        return []
+    try:
+        proc = subprocess.run(
+            ["gitleaks", "detect", "--pipe", "--no-banner", "-f", "json", "-r", "-", "--exit-code", "0"],
+            input=diff.encode("utf-8"),
+            capture_output=True,
+            timeout=5.0,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            data = json.loads(proc.stdout.decode("utf-8"))
+            if isinstance(data, list):
+                return data
+    except Exception:
+        pass
+    return []
 
 
 def scan_and_redact(
     diff: str, path: str, start_id: int = 1
 ) -> Tuple[list[SecretCandidate], str, int]:
-    """Scan diff additions for secrets and return candidates, redacted diff, and next ID.
-
-    Tracks the new file line counter using git diff hunk headers. Only added lines
-    (starting with '+') are scanned for leaks.
-    """
-    candidates: list[SecretCandidate] = []
+    """Scan diff additions for secrets using Gitleaks and redact matches in-place."""
+    # ponytail: relies entirely on gitleaks; add .gitleaks.toml if custom rules (e.g. DB URLs) needed.
     raw_secrets: set[str] = set()
-    current_id = start_id
     current_file_line = 0
 
-    lines = diff.splitlines()
+    diff_lines = diff.splitlines()
+    diff_line_info: dict[int, Tuple[int, bool, str]] = {}
 
-    for line in lines:
+    for idx, line in enumerate(diff_lines, 1):
         if line.startswith("@@"):
             match = HUNK_HEADER.match(line)
             if match:
@@ -46,32 +71,53 @@ def scan_and_redact(
             continue
 
         if line.startswith("+"):
-            content = line[1:]
-            for secret_type, regex in PATTERNS.items():
-                for match in regex.finditer(content):
-                    raw_token = match.group(0)
-                    raw_secrets.add(raw_token)
-                    candidates.append(
-                        SecretCandidate(
-                            id=f"s{current_id}",
-                            path=path,
-                            line=current_file_line,
-                            type=secret_type,
-                            masked=mask_secret(raw_token),
-                        )
-                    )
-                    current_id += 1
+            diff_line_info[idx] = (current_file_line, True, line[1:])
             current_file_line += 1
         elif line.startswith("-"):
-            # Deleted lines belong to old file; do not increment new line counter
-            continue
+            diff_line_info[idx] = (current_file_line, False, line[1:])
         else:
-            # Context line
+            diff_line_info[idx] = (current_file_line, False, line)
             current_file_line += 1
 
-    # Redact all detected raw secrets in-place
+    raw_findings: list[Tuple[int, str, str]] = []
+    seen_findings: set[Tuple[int, str]] = set()
+    for finding in _scan_with_gitleaks(diff):
+        diff_line_num = finding.get("StartLine", 0)
+        token = str(finding.get("Secret") or finding.get("Match") or "").strip('"\'')
+        if not token:
+            continue
+
+        info = diff_line_info.get(diff_line_num)
+        if info and info[1]:
+            file_line = max(1, info[0])
+            finding_key = (file_line, token)
+            if finding_key in seen_findings:
+                continue
+            seen_findings.add(finding_key)
+
+            rule_id = str(finding.get("RuleID") or "secret")
+            normalized_type: str = GITLEAKS_RULE_MAP.get(rule_id) or rule_id.replace("-", "_")
+            if token.startswith("sk-") and not token.startswith("sk_live_") and not token.startswith("sk_test_"):
+                normalized_type = "openai_key"
+
+            raw_secrets.add(token)
+            raw_findings.append((file_line, normalized_type, token))
+
+    # Sort by line and instantiate candidates with final IDs in one pass
+    raw_findings.sort(key=lambda f: f[0])
+    candidates = [
+        SecretCandidate(
+            id=f"s{idx}",
+            path=path,
+            line=line,
+            type=sec_type,
+            masked=mask_secret(token),
+        )
+        for idx, (line, sec_type, token) in enumerate(raw_findings, start_id)
+    ]
+
     redacted_diff = diff
-    for secret in raw_secrets:
+    for secret in sorted((s for s in raw_secrets if s), key=len, reverse=True):
         redacted_diff = redacted_diff.replace(secret, "[REDACTED]")
 
-    return candidates, redacted_diff, current_id
+    return candidates, redacted_diff, start_id + len(candidates)

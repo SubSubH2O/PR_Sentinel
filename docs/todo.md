@@ -1,36 +1,50 @@
-# PR Sentinel — Roadmap & Priorities
+# PR Sentinel — Roadmap & Priorities (v2 Python Architecture)
 
-## Milestone 1: Local Core & PR Review Engine
-- [x] Understand PR lifecycle, git diffs, and GitHub webhook payload structure
-- [x] Define the Review Engine schema & prompt contract (Secrets, I/O Error Handling, Test Coverage)
-- [x] Build standalone review engine (inputs raw diff -> outputs structured comments)
-- [x] Unit test review engine against synthetic diff fixtures (leak, missing try/catch, clean diff)
-- [x] Eliminate false positives on in-memory / synchronous code and standard URLs
+## Phase 0: Pre-AI Deterministic Triage (Complete)
+- [x] Multi-language adapter system (`adapter.yml` + Tree-sitter parsers)
+- [x] Pure Gitleaks secret detection + repository .gitleaks.toml configuration (`[REDACTED]`) (ADR-023, ADR-031)
+- [x] Rule-based classification (docs, lockfiles, images, generated code)
+- [x] AST-based logic classification (control flow vs types/interfaces)
+- [x] Unit test suite covering all Phase 0 triage logic
 
-## Milestone 2: Webhook Server & GitHub Integration (Thin Slice)
-- [x] Implement Express webhook receiver for `pull_request` events
-- [x] Secure webhook with GitHub secret signature verification (HMAC SHA-256 via timing-safe equal)
-- [x] Use Octokit to fetch PR diff and post formatted markdown review comments back to PR
-- [x] Expose local webhook server via tunnel (smee.io)
-- [x] End-to-end test with live GitHub repo: verified on real PR (secrets, unhandled I/O, clean code)
+## Phase 1: AI Orchestrator & Deterministic Tools (Complete)
+- [x] Deterministic Completion Gate (`evaluate_completion_gate` enforcing 8 invariant rules)
+- [x] Tool: `run_secret_verify` (LLM verification of secret candidates with bias towards safety)
+- [x] Tool: `run_classifier` (LLM classification of ambiguous files into logic/non-logic/skipped)
+- [x] Tool: `map_tests` (AST-verified test mapping across PR files and default branch)
+- [x] Tool: `ast_test_check` (Deterministic Tree-sitter verification of touched symbols)
+- [x] Tool: `async_check` (Deterministic floating promise and unhandled async detection)
+- [x] Tool: `role_classify` (Consumer vs supplier role classification for async findings)
+- [x] Tool: `runtime_check` (Two-tier hybrid runtime error review with deduplication & fast-path) (ADR-024)
+- [x] Tool: `judge` (Binary keep/drop verification for LLM-generated drafts)
+- [x] Tool: `finish`
+- [x] Phase 1 AI Orchestrator loop (autonomous driver with step cap & gate rejection fuse)
+- [x] Dependency inversion for providers & metadata-driven tool registry (ADR-020)
 
-## Milestone 3: Linked-File & Context Enrichment Engine
-- [x] Import analysis: detect external module imports and dependencies touched in the diff
-- [x] Context resolver: fetch referenced file definitions via Octokit to provide cross-file awareness
-- [x] Missing test detection: verify if newly added functions/modules have corresponding test files (hybrid static + targeted LLM semantic filter)
-- [x] Multi-file review prompt: combine diff + linked file snippets for contextual verification
+## Phase 2: Deterministic Post-Processor & Posting (Complete)
+- [x] Deduplication against persistent `prState.posted` (prevent repeat comments via bug fingerprint)
+- [x] Comment resolution (touch-scoped resolution across multi-commit PRs) (ADR-026)
+- [x] Deterministic comment renderer (with hidden HTML fingerprint markers)
+- [x] Final result logic (`CLEAN`, `FINDINGS`, `SILENT`) with commit status badge states
+- [x] Audit disclosure footer for skipped/incomplete files (ADR-019)
+- [x] Secret history leak advisory warning & anti-spam state tracking (ADR-021)
+- [x] Pure Advisory Reviewer Model & Zero-Block Posture (ADR-022)
+- [x] Unit test suite covering all Phase 0, 1, 2 scenarios (72 tests passing)
 
 
 
+## Phase 3: Webhook Server & E2E Validation (Complete)
+- [x] FastAPI webhook endpoint with HMAC signature validation (`app.py`, `security.py`) (ADR-030)
+- [x] Immediate 202 Accepted lifecycle via BackgroundTasks to beat GitHub 10s timeout
+- [x] Restart safety & zero-database state reconstruction from comment markers (`state_recovery.py`)
+- [x] Direct async GitHub REST API client with httpx (`github.py`)
+- [x] Live PR review runner script (`scripts/trigger_live_review.py`)
+- [x] Unit test suite covering security, state recovery, and webhook routing (91 tests passing)
 
-## Milestone 5: AI System Evaluation & Quality Gates
-- [x] Curated golden benchmark dataset (`tests/fixtures/eval_dataset.json`) with clean diffs, secrets, SSRF, error handling, and test-gap fixtures
-- [x] Deterministic offline evaluation harness (`scripts/run_eval.ts`) computing Precision, Recall, F1, Latency, and Clean Diff Pass Rate
-- [x] Two-tier matching logic (strict category/file, loose line ± 3) with one-to-one consumption tracking
-- [x] Upgraded cloud provider integration (Groq OpenAI-compatible endpoint) with self-healing 429 exponential backoff
-
-## Milestone 6: Deployment & CI Automation (Next Up)
-- [ ] GitHub Actions workflow to run `npm run eval` on every PR opened against PR Sentinel
-- [ ] Production cloud deployment (Fly.io / Render) with Docker
-- [ ] Rich PR summary review comments (collapsible details, category badges)
+## Phase 4: Strategic Planner & Bounded Batch Executor (Complete)
+- [x] Step 1: Define `FileSignature` and `ReviewPlan` contracts (`src/pr_sentinel/models/review_plan.py`)
+- [x] Step 2: Implement compact signature extraction in Phase 0 / Intake (`src/pr_sentinel/phase0/signature.py`)
+- [x] Step 3: Implement batch executor & heuristic fallback plan in Phase 1 (`src/pr_sentinel/phase1/orchestrator.py`, `src/pr_sentinel/phase1/planner.py`)
+- [x] Step 4: Implement LLM strategic planner prompt & parser (`src/pr_sentinel/llm/ollama.py`)
+- [x] Step 5: Benchmark against PR #16 and evaluate orchestration call reduction and finding recall
 

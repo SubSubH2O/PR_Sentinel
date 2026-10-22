@@ -1,0 +1,21 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "db-connection-string"
+description = "Database connection URI with credentials"
+regex = '''\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?):\/\/[^\s\'\"]+:[^\s\'\"]+@[^\s\'\"]+\b'''
+secretGroup = 0
+
+[[rules]]
+id = "aws-access-token-loose"
+description = "Loose AWS Access Key ID matching including synthetic test keys"
+regex = '''\b((?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16})\b'''
+secretGroup = 1
+keywords = [
+    "a3t",
+    "akia",
+    "asia",
+    "abia",
+    "acca",
+]

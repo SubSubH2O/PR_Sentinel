@@ -17,3 +17,8 @@ logicNodeTypes:
   - try_statement
   - raise_statement
   - return_statement
+  - assignment
+  - augmented_assignment
+publicDefinitionPatterns:
+  - '(?:async\s+)?def\s+([a-zA-Z0-9][a-zA-Z0-9_]*)'
+  - 'class\s+([a-zA-Z0-9][a-zA-Z0-9_]*)'

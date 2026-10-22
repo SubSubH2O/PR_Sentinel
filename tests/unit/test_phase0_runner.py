@@ -40,7 +40,7 @@ def test_phase0_multi_file_pipeline():
             "blob_sha": "9f2a",
             "diff": """@@ -1,3 +1,6 @@
  import os
-+AWS_KEY = "AKIAIOSFODNN7EXAMPLE"
++AWS_KEY = "AKIA2GHIJKLMN4OPQRST"
 +def calculate(val: int) -> int:
 +    return val * 2
 """,
@@ -89,3 +89,31 @@ def test_phase0_multi_file_pipeline():
     # 5. Ambiguous bucket
     assert len(ambiguous) == 1
     assert ambiguous[0].path == "scripts/deploy.sh"
+
+
+def test_phase0_isolated_inner_block_change_is_classified_as_logic():
+    """
+    Verifies that when a diff only touches inner statements inside a function/block
+    without including the function signature in the added lines (+),
+    Phase 0 AST still classifies the file as logic.
+    """
+    meta = PRMeta(pr_id=483, base="main", head="feat", head_sha="def456", author="dev-b")
+    raw_files = [
+        {
+            "path": "src/checkout.ts",
+            "status": "modified",
+            "blob_sha": "a1b2",
+            "diff": """@@ -20,6 +20,6 @@
+     const isReady = checkStatus();
+     if (isReady) {
+-        g++;
++        calculateShipping(order);
+     }
+""",
+        }
+    ]
+    bb, _ = run_phase0(meta, raw_files)
+    assert len(bb.logic_files) == 1
+    assert bb.logic_files[0].path == "src/checkout.ts"
+    assert bb.logic_files[0].by == "ast"
+

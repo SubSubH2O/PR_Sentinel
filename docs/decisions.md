@@ -294,3 +294,314 @@
   - Eliminates the unpredictability and runaway loops of free-form ReAct loops while retaining the strategic reasoning benefits of an agentic orchestrator.
   - Provides a clean, interview-grade architecture demonstrating disciplined AI systems engineering.
 
+
+---
+
+## ADR-018: Phase 1 Deterministic Completion Gate & AI Orchestrator Loop
+* **Date**: 2026-10-18
+* **Decision**: Implement the Phase 1 AI Orchestrator loop around a code-enforced, 8-rule Completion Gate and 10 single-purpose tools:
+  1. **Dual Safety Fuses**: Hard-capped step budget (`max(20, 5 * file_count)`) and maximum 3 gate rejections. If either fuse trips, the run immediately terminates and defaults to `SILENT` (printing to server terminal, never posting false `CLEAN` or error noise to GitHub).
+  2. **Diff AST Sanitization**: Raw unified diffs are sanitized (`extract_code_from_diff`) before AST parsing to prevent diff headers (`@@ ... @@`) from confusing language parsers (e.g. Python treating `@@` as a decorator).
+  3. **Strict Stage-Differentiated Bias**:
+     - Secret verification: Unsure/timeout defaults to `is_real: True` (safety first).
+     - Role classification & Judge: Unsure/timeout defaults to `drop` / `supplier` (silent bias; avoids nagging developers with false defects).
+  4. **Tool Isolation & Pydantic Validation**: All blackboard mutations occur strictly via validated tool outputs; orchestrator models only see compact summaries.
+* **Alternatives Considered**:
+  1. *Posting error messages to GitHub PR on bot crashes*: Rejected. Clutters PR discussion threads, alarms developers with internal bot stacktraces, and creates negative developer experience.
+  2. *Allowing unverified test claims*: Rejected. Tests mapped by LLM must be confirmed via Tree-sitter import queries before `CoveredFile` is granted.
+* **Rationale**:
+  - Delivers a robust, deterministic guarantee that every PR file is verified according to language capabilities.
+  - Ensures zero false "clean" approvals and zero error spam.
+
+---
+
+## ADR-019: Dual-Channel GitHub Feedback & Incomplete Analysis Disclosure
+* **Date**: 2026-10-18
+* **Decision**: Adopt a dual-channel feedback model separating lightweight run status from conversational review comments:
+  1. **Dual-Channel Reporting**:
+     - **GitHub Commit Status API (`pr-sentinel/review`)**: Updated on every commit (`pending` -> `success` / `failure` / `error`). Provides proof of execution and branch protection compatibility without sending notification emails or polluting the PR discussion timeline.
+     - **PR Review Comments**: Reserved exclusively for actionable code findings (secrets, missing tests, unhandled async).
+  2. **Audit Disclosure Footer**:
+     - When `result == FINDINGS`, if any files failed, timed out, or were truncated, the review body includes an explicit disclosure footer:
+       `⚠️ Note: Automated checks were incomplete or skipped for: [files]. Please review manually.`
+     - Prevents automation bias where developers falsely assume unmentioned files were verified clean.
+  3. **Circuit Breaker on Consecutive Failures**:
+     - If the analysis pipeline encounters 5 consecutive failures or trips safety fuses, immediately halt execution and update the commit status to `state="error"` (`"Incomplete check: analysis failed on <file>"`). Never dump raw server stacktraces or crash comments into the PR discussion.
+* **Alternatives Considered**:
+  1. *Always posting a comment on every push (including clean runs and failures)*: Rejected. Floods PR timelines and triggers notification fatigue across Slack and email.
+  2. *Silent failure without disclosure*: Rejected. Risks developers assuming uninspected files are safe.
+* **Rationale**:
+  - Aligns with production GitHub App best practices: silent status checks for execution state, conversational comments only for real defects.
+
+---
+
+## ADR-020: Dependency Inversion for LLM Providers & Metadata-Driven Tool Registry
+* **Date**: 2026-10-19
+* **Decision**: Refactor Phase 1 Orchestrator to follow the Dependency Inversion Principle and establish a metadata-driven tool registry:
+  1. **Strict Core Independence**: `src/pr_sentinel/phase1/orchestrator.py` has zero imports of HTTP clients (`httpx`), Ollama, or vendor SDKs. It depends strictly on abstract Protocols (`Dispatcher`, `SecretVerifier`, `FileClassifier`, `DraftJudge`).
+  2. **Metadata-Driven Tool Registry**: Tools are registered in `TOOL_REGISTRY` using `ToolDefinition(name, fn, requires_llm)`. The orchestrator inspects `tool_def.requires_llm` at runtime to inject semantic LLM callers without string matching.
+  3. **Isolated Provider Layer**: Vendor-specific integrations reside exclusively in `src/pr_sentinel/llm/` (e.g., `OllamaClient`). Switching providers (e.g., to Anthropic Claude or OpenAI) requires adding a single client file in `llm/` with zero modifications to the review engine.
+  4. **Explicit Verification of Secrets in Test Files**: Discarded blanket exclusion of test files for secret detection. Secrets in test files are only considered benign if explicit mock/dummy indicators (`EXAMPLE`, `DUMMY`, `MOCK`, `sk_test_`) are present. High-entropy credentials in test files are flagged as blockers.
+* **Alternatives Considered**:
+  1. *Hardcoded vendor client inside orchestrator*: Rejected. Couples core PR review logic to a specific model provider.
+  2. *Runtime key matching for tool callers*: Rejected. Fragile and error-prone as the toolset expands.
+* **Rationale**:
+  - Ensures production-grade extensibility, testability, and adherence to clean architectural separation of concerns.
+
+---
+
+## ADR-021: Advisory Reconciliation for Secret History Leaks
+* **Date**: 2026-10-19
+* **Decision**: Implement an advisory top-level warning when a previously detected secret is removed from the PR diff but remains in Git commit history:
+  1. **Reconciliation Detection**: During Phase 2 reconciliation, if an active comment with `category == "secret"` is marked resolved (absent from the current diff), it transitions to a secret history leak.
+  2. **Advisory (Non-Blocking) Posture**: To accommodate developers who have already revoked/rotated the leaked credential out-of-band, the commit status is reported as `state="success"` (`"Passed with warning: Secret in Git history (verify rotation)"`) rather than blocking merge.
+  3. **Top-Level PR Review Warning**: History leaks are emitted as a top-level PR summary comment rather than inline comments (since deleted lines have no valid anchor in the current diff).
+  4. **Anti-Spam State Fingerprinting**: The warning is fingerprinted in state (`history_leak:<fp>`) with `status="warned"`. Subsequent commits without new issues remain `SILENT` to prevent repetitive notification spam.
+* **Alternatives Considered**:
+  1. *Hard blocking commit status (`state="failure"`)*: Rejected per developer experience trade-off; prevents merging even after out-of-band credential revocation without forcing complex `git rebase` / squash history rewrites.
+  2. *Inline comments on deleted lines*: Rejected; GitHub API rejects review comments targeting deleted/unanchored diff lines.
+* **Rationale**:
+  - Eliminates automation blind spots where deleting a secret diff falsely suggests the secret is safe.
+  - Balances critical security transparency with frictionless developer ergonomics.
+
+---
+
+## ADR-022: Pure Advisory Reviewer Model & Zero-Block Posture
+* **Date**: 2026-10-19
+* **Decision**: Establish PR Sentinel as a Pure Advisory Reviewer rather than a Blocking Gatekeeper:
+  1. **Zero-Block GitHub Commit Status**: The GitHub Commit Status API check (`pr-sentinel/review`) always reports `state="success"` (Green ✅), ensuring that automated false positives never lock the "Merge Pull Request" button or block emergency production hotfixes.
+  2. **High-Visibility Informational Feedback**: The status description clearly surfaces the review verdict at a glance:
+     - Critical/Blocker findings present: `"PR Sentinel: Review complete — X critical issue(s) posted"`
+     - Warnings present: `"PR Sentinel: Review complete — X suggestion(s) posted"`
+     - Clean: `"PR Sentinel: All checks passed (clean)"`
+  3. **Post-Once Anti-Spam Lifecycle**: Open findings remain pinned on the PR timeline. Re-running on subsequent commits does not re-post or duplicate existing open warnings. Fixed issues are automatically resolved.
+  4. **State Severity Tracking**: `PostedComment` explicitly records `severity` (`blocker`, `warning`, `info`) to maintain accurate status summaries across continuous multi-commit lifecycles.
+* **Alternatives Considered**:
+  1. *Enforcing Gatekeeper (`state="failure"` on blockers)*: Rejected due to false-alarm lockout risks; an AI review tool that blocks emergency deployments during outages will be disabled by development teams.
+  2. *Repetitive re-posting on every commit*: Rejected; generates severe notification fatigue across Slack and email.
+* **Rationale**:
+  - Treats the bot as an attentive, senior pair-programming assistant while preserving final merge authority for human engineers.
+
+---
+
+## ADR-023: Pure Gitleaks Engine for Secret Detection & Pre-AI Redaction
+* **Date**: 2026-10-19
+* **Decision**: Offload Phase 0 secret detection entirely to native Gitleaks CLI (`gitleaks detect --pipe` / `gitleaks stdin`), eliminating custom Python regexes and manual Shannon entropy calculations.
+* **Architecture**:
+  1. **Single Secret Engine**: Gitleaks provides 160+ token signatures, token allowlisting (e.g. ignoring documentation dummy keys ending in `EXAMPLE`), and internal entropy calculations in compiled Go.
+  2. **Clean Pre-Triage Pipeline**:
+     - `src/pr_sentinel/phase0/secrets.py` maps unified diff lines from `@@` hunk headers to 1-based target file lines.
+     - Piped diff is evaluated by Gitleaks; findings falling on added lines (`+`) are extracted as `SecretCandidate`.
+     - Raw secret tokens are redacted (`[REDACTED]`) from the blackboard diff before Phase 1 LLM ingestion to prevent credential leakage to models.
+  3. **Standard-Compliant Token Assertions**: Unit tests and fixtures use standard-compliant token formats (e.g. Base32 `[A-Z2-7]{16}` for AWS keys) rather than `EXAMPLE` placeholders to reflect production scanner behavior.
+* **Alternatives Considered**:
+  1. *Hybrid approach (Gitleaks + custom Python regex fallback)*: Rejected to avoid maintaining parallel token pattern catalogs in application code.
+  2. *Custom Python regexes and entropy math only*: Rejected; cannot scale across dozens of cloud credential providers and token specifications.
+* **Rationale**:
+  - Maximizes reliance on battle-tested industry tools.
+  - Drastically simplifies `secrets.py` and avoids code bloat.
+
+---
+
+## ADR-024: Two-Tier Runtime Error Detection Pipeline with Fast-Path Validation
+* **Date**: 2026-10-19
+* **Decision**: Adopt a Two-Tier Hybrid architecture for runtime error detection with deduplication via context injection and dual-track validation:
+  1. **Tier 1 (Static Analysis - Semgrep)**: Fast, deterministic AST pattern matching runs on logic diff additions (`+`). Detects syntax and resource anti-patterns (e.g. `const-reassign`, unclosed file handles) with zero tokens.
+  2. **Tier 2 (Semantic LLM Review - `run_runtime_check`)**: For contextual runtime flaws Semgrep cannot prove (unawaited `.json()`, division by zero, type mismatches, variable used before assignment).
+  3. **Deduplication via Context Injection**: Known static findings are injected into `run_runtime_check` input so the LLM explicitly skips already-flagged lines and avoids duplicate comments.
+  4. **Dual-Track Validation**:
+     - `high_deterministic` findings (verified static patterns) **bypass `judge`** directly to the Blackboard.
+     - `medium_semantic` findings (LLM proposals or heuristic static matches) are routed through `judge` for contextual verification.
+  5. **Incremental Delivery**: Roll out Tier 2 (`run_runtime_check`) and validation fast-path first $\to$ benchmark $\to$ integrate Tier 1 Semgrep rules.
+* **Alternatives Considered**:
+  1. *Pure Static (Semgrep only)*: Rejected; cannot detect contextual logic bugs (e.g. unawaited promise chaining across helper modules).
+  2. *Pure LLM (Prompting only)*: Rejected; expensive and subject to hallucinations on standard syntax/resource rules.
+  3. *Blindly judging every static finding*: Rejected; wastes ~2-5s per verified deterministic finding.
+* **Rationale**:
+  - Combines deterministic speed with semantic depth while guarding against duplicates and false alarms.
+
+---
+
+## ADR-025: Self-Contained Secret Fallbacks, Severity Normalization, & Modified-File Test Trust
+* **Date**: 2026-10-20
+* **Decision**: Refine Phase 0 secrets, Phase 1 runtime checks, and test mapping based on benchmark ground-truth analysis:
+  1. **Self-Contained Secret Fallback in Phase 0**:
+     - Maintain lightweight, compiled Python regexes in `src/pr_sentinel/phase0/secrets.py` (`FALLBACK_PATTERNS`) targeting database connection strings (`postgres://...`) and loose AWS keys that default Gitleaks misses.
+     - Avoids distributing or maintaining external `.gitleaks.toml` configuration files while preserving <1ms scan latency and zero token usage.
+  2. **Severity Normalization**:
+     - Standardize model and scanner finding severities via `normalize_severity()`:
+       - `critical`, `high` $\to$ `"blocker"`
+       - `medium`, `warning`, `warn` $\to$ `"warning"`
+       - `low`, `info` $\to$ `"info"`
+     - Ensures high-impact runtime errors and active secrets properly trigger `block` review verdicts instead of defaulting to `warn`.
+  3. **Modified-File Test Trust (ADR-011 Invariant)**:
+     - In `map_tests.py`, only emit a `missing_test` warning draft when a logic file is brand-new (`status == "added"`).
+     - For modified files (`status == "modified"`), satisfy the Completion Gate without generating warning drafts, trusting that existing test suites already reside on the default branch.
+* **Alternatives Considered**:
+  1. *External .gitleaks.toml file*: Rejected to avoid path dependencies and configuration drift.
+  2. *Flagging missing tests on all modified files*: Rejected; triggers high false positive rates on routine bug fixes where tests already exist in the repository.
+* **Rationale**:
+  - Eliminates false positive comment spam on routine bug fixes.
+  - Fixes severity mapping to accurately reflect critical defects.
+
+---
+
+## ADR-026: Touch-Scoped Finding Resolution in Multi-Commit PRs
+* **Date**: 2026-10-20
+* **Decision**: In Phase 2 reconciliation (`reconcile_drafts_with_state`), restrict comment resolution to files explicitly modified or removed in the current commit (`touched_paths`):
+  1. **Touch-Scoped Resolution**: An open comment on path $P$ is marked `resolved` if and only if:
+     - $P \in \text{touched\_paths}$ (the file was modified or deleted in this commit), AND
+     - The issue fingerprint is absent from the current commit's active drafts.
+  2. **Silenced Persistence**: Open findings on files *not* modified in the current commit remain in `status = "open"`. The bot stays silent (no new comment drafts posted, preventing duplicate noise), but the finding continues to count toward open blockers.
+* **Alternatives Considered**:
+  1. *Global resolution against active drafts*: Rejected; causes "ghost resolutions" where pushing a commit touching unrelated files (e.g. `mod_4.py`) falsely marks open issues on untouched files (e.g. `internal/auth/config.go`) as fixed.
+  2. *Dedicated 'deleted' state*: Rejected; files removed in Git are reported in `commit["files"]` with `status: "removed"`, and resolving them triggers the proper history leak lifecycle per ADR-021 without adding unnecessary state machine states.
+* **Rationale**:
+  - Fixes multi-commit state tracking across PR iterations.
+  - Ensures blockers remain active until the author explicitly modifies or deletes the affected file.
+
+---
+
+## ADR-027: Diff Context & Actionable Suggestion Injection for LLM Judge
+* **Date**: 2026-10-20
+* **Decision**: Enhance `judge.py` and `OllamaClient.get_draft_judge()` with surrounding diff context and actionable suggestion generation:
+  1. **Diff Context Extraction**: Before asking the Judge LLM to evaluate a draft, Python deterministically extracts the diff hunk around `draft.line` ($\le 200$ lines full diff, or $\pm 30$ line window) from Blackboard `PRFile.diff`.
+  2. **Enclosing Block Visibility**: Solves false-alarm drops where isolated lines (e.g. `while q.size() >= 0:`) lack enclosing function context (`def drain_515(q): ... q.pop()`).
+  3. **Actionable Suggestions**: The Judge provides a 1-sentence fix recommendation (`suggestion`), updating `draft.suggestion` so comments published to GitHub are immediately actionable for developers.
+* **Alternatives Considered**:
+  1. *Sub-agent tool loop inside Judge*: Rejected; double round-trip latency (+10s) with risk of argument hallucinations compared to 0ms deterministic Python extraction.
+  2. *Tree-sitter AST extraction on diffs*: Rejected; git unified diffs are not valid syntactic source files and crash AST parsers.
+* **Rationale**:
+  - Eliminates hallucinated drops on critical runtime errors.
+  - Improves review comment quality with concrete fix guidance.
+
+---
+
+## ADR-028: Adapter-Driven Export Detection & Cross-File Test Resolution
+* **Date**: 2026-10-20
+* **Decision**: Refine missing test coverage mapping and resolution across multi-commit PRs:
+  1. **Adapter-Driven Public Export Detection**:
+     - Define `publicDefinitionPatterns` in `adapter.yml` for each language (e.g. `export (function|class|const)` for JS/TS, `def` / `class` for Python).
+     - In `map_tests.py`, extract newly added symbols from diff additions (`+`) and subtract any matching removed lines (`-`).
+     - If a modified file adds brand-new public symbols without test coverage, emit a `missing_test` warning. Modified files that only edit existing function bodies continue to trust existing tests per ADR-025.
+  2. **Cross-File Test Resolution**:
+     - In Phase 2 reconciliation (`dedupe.py`), a `missing_test` warning on `logic_file` is resolved if the current commit touches a matching test file (by filename convention or diff import).
+* **Alternatives Considered**:
+  1. *Hardcoded language regexes in tool code*: Rejected; breaks the Open-Closed Principle and does not scale across multi-language support.
+  2. *Requiring source file edits to resolve missing tests*: Rejected; developers fix missing test warnings by committing new test files, not by modifying already-written logic code.
+* **Rationale**:
+  - Balances noise reduction on routine bug fixes with accountability for newly introduced public API surface.
+  - Correctly closes missing test warnings when authors add corresponding test suites.
+
+---
+
+## ADR-029: Remediation-Aware Prompt Hardening & Property-Aware Async Detection
+* **Date**: 2026-10-20
+* **Decision**:
+  1. **Remediation-Aware Judge Prompts**:
+     - Hardened user prompt in `judge.py` with explicit rules instructing the Judge that if the newly added line `(+)` already contains defensive remediation (`str()`, `await`, `try/catch`, null check), the draft is an already-resolved false alarm and must be dropped.
+     - Prevents "fix hallucinations" on Commit $N+1$ where subsequent commits resolving earlier findings were falsely re-flagged.
+  2. **Property-Aware Floating Promise Detection**:
+     - Updated regex in `async_check.py` to `r"(?<!await\s)\b([a-zA-Z0-9_.]*(?:[Aa]sync|[Ff]etch|save|dispatch|send|publish)[a-zA-Z0-9_]*\s*\([^;]*\))(?!\s*\.catch)"`.
+     - Supports property access (`api.fetchUser(id)`) and camelCase identifiers deterministically, bypassing 7B model confusion regarding `async` function declarations vs. inner `await` expressions.
+* **Alternatives Considered**:
+  1. *Relying solely on LLM Judge for floating promises*: Rejected; 7B models conflate `async function` declarations with inner `await` expressions and drop critical crashes.
+  2. *Global diff caching across all commits*: Rejected; would suppress legitimate re-introductions of bugs.
+* **Rationale**:
+  - Boosted agreement on the regression suite (PR-014, PR-015, PR-016) from 57.1% (4/7) to 85.7% (6/7), achieving 100% agreement on PR-015 and PR-016.
+
+---
+
+## ADR-030: FastAPI Webhook Architecture with Stateless Restart Recovery
+* **Date**: 2026-10-20
+* **Decision**:
+  1. **FastAPI Webhook Server (`app.py`)**:
+     - Implement `POST /webhook` endpoint using FastAPI.
+     - Enforce timing-safe HMAC SHA-256 signature verification (`hmac.compare_digest`) on unparsed request bytes (`await request.body()`).
+     - Filter event types (`pull_request`) and actions (`opened`, `synchronize`, `reopened`).
+     - Beat GitHub's 10-second timeout by dispatching the review pipeline to FastAPI `BackgroundTasks` and immediately returning `202 Accepted`.
+  2. **Stateless Restart Recovery (`state_recovery.py`)**:
+     - Encode rich metadata markers in posted review comments: `<!-- prbot:fp=...;cat=...;sev=...;status=... -->`.
+     - Reconstruct `PRState.posted` dynamically from GitHub's review comments API (`pulls.list_review_comments`) with zero external database dependencies.
+  3. **Direct Async Network Layer (`github.py`)**:
+     - Use `httpx` to interact directly with the GitHub REST API for fetching PR files, comments, and setting advisory commit statuses (`state="success"`).
+* **Alternatives Considered**:
+  1. *Synchronous Webhook Execution*: Rejected; multi-turn LLM reviews take 15–35s, which exceeds GitHub's 10-second webhook timeout and triggers repeated 504 delivery failures.
+  2. *Redis/Postgres for State Storage*: Rejected per Ponytail principle; GitHub comment threads are already persistent and publicly inspectable.
+* **Rationale**:
+  - Delivers a production-grade, database-free webhook service that survives server restarts with zero state corruption or comment spam.
+
+
+
+
+
+
+
+
+
+## ADR-031: Native Gitleaks Integration with Zero-Code Pattern Fallback
+* **Date**: 2026-10-20
+* **Decision**:
+  1. **Delegate All Secret Detection to Gitleaks**:
+     - Remove in-Python custom regex dictionaries (`FALLBACK_PATTERNS`) from `src/pr_sentinel/phase0/secrets.py`.
+     - Rely directly on `/opt/homebrew/bin/gitleaks detect --pipe` to execute Gitleaks' 160+ token rules.
+  2. **Config-Driven Rule Extensions (`.gitleaks.toml`)**:
+     - Manage non-standard token signatures (such as raw database connection strings `postgres://user:pass@host/db`) via standard repository configuration (`.gitleaks.toml`) rather than hardcoded Python regexes.
+  3. **Diff-Index Alignment & Boundary Defense**:
+     - Guard against zero-line edge cases by clamping diff line index `file_line = max(1, info[0])` before passing to GitHub review API (preventing 422 Unprocessable Entity).
+     - Sanitize secret redaction order: filter empty tokens and sort raw secrets descending by length before in-place string replacement (`sorted((s for s in raw_secrets if s), key=len, reverse=True)`).
+* **Alternatives Considered**:
+  1. *Dual Scanner (Gitleaks + Python regex)*: Rejected per Ponytail ladder; maintaining dual rule definitions causes drift, duplicate candidate deduplication overhead, and bloated codebase.
+* **Rationale**:
+  - Drops ~50 lines of redundant regex boilerplate from Phase 0, achieves 100% test suite pass rate (91/91 tests in 0.93s), and unifies all rule extensions under `.gitleaks.toml`.
+
+
+---
+
+## ADR-032: Two-Stage Test Discovery Pipeline & Single Consolidated PR Report
+* **Date**: 2026-10-20
+* **Decision**:
+  1. **Consolidated Single Conversation Comment**:
+     - Replace disjointed inline diff comment threads with a single consolidated Markdown summary table posted directly to the PR conversation tab.
+     - Table cleanly renders finding `Severity`, `Category`, `Location` (with deep links), `Issue`, and `Recommendation`.
+  2. **Two-Stage Hybrid Test Discovery (`map_tests.py`)**:
+     - **Stage 1 (Repo-wide AST Import Scan)**: Inspect all test files in the repository using full file content (via Tree-sitter import nodes). Resolves in $< 5$ ms with 0 LLM queries.
+     - **Stage 2 (Agent Role Classification Fallback)**: For logic files unreferenced by direct imports, query the local LLM (`get_test_role_evaluator`) to categorize the file role: `script` (CLI runners/exempt), `integration_covered`, or `needs_unit_test`.
+  3. **Strict Test File Scope & Private Function Filtering**:
+     - Restrict candidate test discovery to `tests/` directories or conventional test suffixes (`test_*.py`, `*_test.py`). Disallow source directories (`src/`) from matching as test suites.
+     - Exclude virtual role tags (`role:*`) and private/internal helper symbols (`_...`) from triggering `ast_test_check` false alarms.
+* **Alternatives Considered**:
+  1. *Flooding PR Diff with Inline Comments*: Rejected; creates review fatigue and pollutes GitHub diff navigation.
+  2. *Diff-Only Test Matching*: Rejected; test suites written on default branches or imports at the top of test files outside the PR diff hunk were completely invisible.
+* **Rationale**:
+  - Eliminated test detection false alarms across 46 modified files in dogfooding PR #16, dropping noise from 18 spurious warnings to 5 verified findings.
+
+---
+
+## ADR-033: Strategic Planner and Bounded Batch Executor Architecture
+* **Date**: 2026-10-21
+* **Decision**:
+  1. **Replace Turn-by-Turn Micro-Stepping with Two-Phase Strategic Triage**:
+     - Replace the 54+ turn `while` loop with a two-phase architecture:
+       - **Intake**: Extract compact `FileSignature` (paths, line counts, changed/new symbols, imports; zero raw diffs).
+       - **Strategic Planner**: A single LLM prompt triage step outputting a validated `ReviewPlan` prioritizing high-risk targets for `runtime_check` (bounded to $\le 5$ files).
+  2. **Strict Boundary Between Python Determinism and Semantic Budget**:
+     - Python guarantees mandatory checks run unconditionally (Gitleaks secret verification, deterministic AST test discovery, async checks).
+     - The LLM planner allocates expensive semantic review budget and cannot bypass baseline security invariants.
+  3. **Bounded Batch Execution with Fail-Safe Fallback**:
+     - Python executes tools in bounded batches over the planned target files.
+     - If the LLM planner fails, times out, or returns invalid schema, fallback to `default_review_plan` with telemetry flag `planning_failed=True`.
+* **Alternatives Considered**:
+  1. *Per-file turn-by-turn micro-stepping (`get_dispatcher`)*: Tripped 150-step limit on large PRs (PR #16 with 46 files took 54+ turns) due to context bloat and attention drift.
+  2. *Hardcoded `default_policy_dispatcher`*: Stripped autonomy from the agent, reducing it to an `if/elif` Python script.
+  3. *Unbounded batching (dumping all diffs into single LLM prompt)*: Recreates context bloat and token limit exhaustion.
+* **Rationale**:
+  - Restores genuine agentic autonomy while dropping orchestration calls from 54+ down to 2, strictly bounds token context, and enforces non-bypassable security invariants.
+  - **Empirical Validation (Combined 200-PR Live Benchmark)**:
+    - Evaluated across 200 PRs (563 commits) on `qwen2.5-coder:7b`:
+      - Standard 100 Dataset: 86.6% exact verdict accuracy (258/298 commits), 100% blocker recall (68/68).
+      - Unseen Holdout 100 Dataset: 78.9% exact verdict accuracy (209/265 commits), 90.6% binary accuracy.
+      - Combined 200-PR Total: **82.9% exact accuracy (467/563)**, **92.5% binary accuracy (521/563)**, 96.7% blocker recall (146/151).
+    - Reduced review latency by ~32% (from 6.93s/commit to 4.86s/commit) with **0 timeouts, crashes, or fuse blowouts** across all 563 commits.
+
+

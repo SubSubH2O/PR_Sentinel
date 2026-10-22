@@ -18,3 +18,9 @@ env/
 *.log
 .DS_Store
 *.egg-info/
+
+# Benchmark artifacts
+benchmark_*.json
+benchmark_*.txt
+tests/pr_sentinel_dataset_100.json
+tests/pr_sentinel_example.json
