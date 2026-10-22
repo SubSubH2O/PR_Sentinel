@@ -15,10 +15,11 @@ flowchart TD
     end
 
     subgraph P1["Phase 1: Strategic AI Review (ADR-033)"]
-        Sigs --> PreChecks["Mandatory Pre-Checks (Secrets, 2-Stage Tests, Async)"]
-        PreChecks --> Planner["Strategic Planner LLM (Risk Triage <= 5 files)"]
-        Planner --> Batch["Batch runtime_check & Judge Noise Filter"]
-        Batch --> Gate{"Completion Gate (8 Invariants)"}
+        Sigs --> Orchestrator["AI Orchestrator (Strategic Pipeline Driver)"]
+        Orchestrator --> PreChecks["1. Mandatory Pre-Checks (Secrets, 2-Stage Tests, Async)"]
+        PreChecks --> Planner["2. Strategic Planner LLM (Risk Triage <= 5 files)"]
+        Planner --> Batch["3. Batch runtime_check & Judge Noise Filter"]
+        Batch --> Gate{"4. Completion Gate (8 Invariants)"}
     end
 
     subgraph P2["Phase 2: Deduplication & Reporting"]
@@ -31,7 +32,7 @@ flowchart TD
 ```
 
 - **Phase 0 (Deterministic Triage)**: Scans diffs with Gitleaks for secrets (<50ms), redacts tokens in-place, and classifies files using Tree-sitter AST.
-- **Phase 1 (Strategic AI Review)**: Extracts lightweight `FileSignature`s, uses an LLM planner to bound deep inspection to $\le 5$ high-risk files, and validates invariant rules via a completion gate.
+- **Phase 1 (Strategic AI Review)**: The AI Orchestrator coordinates the pipeline: extracts lightweight `FileSignature`s, uses an LLM planner to bound deep inspection to $\le 5$ high-risk files, executes tool batches, and validates invariant rules via a completion gate.
 - **Phase 2 (Deduplication & Reporting)**: Matches findings against comment history using diff fingerprints and posts a single advisory summary table (`state="success"`).
 - **Phase 3 (Server & State Recovery)**: FastAPI webhook receiver returns immediate `202 Accepted` and reconstructs review state directly from GitHub comment markers without a database.
 
