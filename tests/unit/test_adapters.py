@@ -3,12 +3,16 @@ from src.pr_sentinel.adapters.registry import (
     detect_language,
     get_adapter,
     get_adapter_for_path,
+    load_all_adapters,
 )
 
 
 def test_adapters_loaded():
     assert "python" in ADAPTERS
     assert "typescript" in ADAPTERS
+    loaded = load_all_adapters()
+    assert "python" in loaded
+    assert "typescript" in loaded
 
 
 def test_detect_python_file():

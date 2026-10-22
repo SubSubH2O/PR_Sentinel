@@ -13,7 +13,7 @@ from src.pr_sentinel.phase1.tools.map_tests import extract_code_from_diff
 
 
 def extract_defined_symbols(code: str, language: str) -> list[str]:
-    """Extracts function and method names defined in the code using Tree-sitter."""
+    """Extracts top-level public function and method names defined in the code using Tree-sitter."""
     clean_code = extract_code_from_diff(code)
     symbols: list[str] = []
 
@@ -21,21 +21,29 @@ def extract_defined_symbols(code: str, language: str) -> list[str]:
         parser = PARSERS[language]
         tree = parser.parse(clean_code.encode("utf-8"))
 
-        def visit(node):
+        def visit(node, is_top_level: bool = True):
             if node.type in ("function_definition", "function_declaration"):
+                # Only track top-level or class-level functions; ignore nested inner helper functions
+                if is_top_level:
+                    for child in node.children:
+                        if child.type in ("identifier", "name"):
+                            symbols.append(child.text.decode("utf-8"))
+                            break
+                # Do not treat nested functions inside this function as top-level definitions
                 for child in node.children:
-                    if child.type in ("identifier", "name"):
-                        symbols.append(child.text.decode("utf-8"))
-                        break
-            for child in node.children:
-                visit(child)
+                    visit(child, is_top_level=False)
+                return
 
-        visit(tree.root_node)
+            is_child_top = is_top_level and node.type in ("module", "program", "class_definition", "class_declaration", "class_body")
+            for child in node.children:
+                visit(child, is_top_level=is_child_top)
+
+        visit(tree.root_node, is_top_level=True)
 
     if not symbols:
-        # Fallback: simple def/function matching
+        # Fallback: simple def/function matching at start of line (top-level only)
         import re
-        symbols = re.findall(r"(?:def|function)\s+([a-zA-Z_][a-zA-Z0-9_]*)", clean_code)
+        symbols = re.findall(r"^(?:async\s+)?(?:def|function)\s+([a-zA-Z_][a-zA-Z0-9_]*)", clean_code, re.MULTILINE)
 
     return list(dict.fromkeys(symbols))  # Deduplicate preserving order
 

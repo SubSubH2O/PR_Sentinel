@@ -1,5 +1,19 @@
 from src.pr_sentinel.models.blackboard import BlackBoard, LogicFile, PRFile, PRMeta
-from src.pr_sentinel.phase1.tools.async_check import async_check
+from src.pr_sentinel.phase1.tools.async_check import (
+    async_check,
+    detect_floating_promises_ts,
+)
+
+
+def test_detect_floating_promises_ts_direct():
+    code = """
+    export async function saveItem() {
+        dispatchNotificationAsync(orderId);
+    }
+    """
+    findings = detect_floating_promises_ts(code)
+    assert len(findings) == 1
+    assert "dispatchNotificationAsync" in findings[0]["call"]
 
 
 def test_async_check_detects_floating_promise():

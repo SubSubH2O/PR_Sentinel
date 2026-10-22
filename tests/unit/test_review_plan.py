@@ -17,6 +17,10 @@ def test_file_signature_defaults():
 
 
 def test_review_plan_deduplication():
+    # Direct classmethod call for explicit coverage
+    deduped = ReviewPlan.deduplicate_targets(["src/a.py", "src/b.py", "src/a.py"])
+    assert deduped == ["src/a.py", "src/b.py"]
+
     plan = ReviewPlan(
         runtime_check_targets=["src/a.py", "src/b.py", "src/a.py", "src/b.py"],
         reasons={"src/a.py": "auth logic"},

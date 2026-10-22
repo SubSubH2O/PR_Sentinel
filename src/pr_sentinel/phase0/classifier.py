@@ -90,5 +90,13 @@ def classify_by_rules(file: PRFile) -> Optional[SkippedFile | NonLogicFile]:
     ):
         return NonLogicFile(path=file.path, by="rule")
 
+    # 7. Package init and pure interface/protocol files are non-logic
+    if (
+        file_name == "__init__.py"
+        or file_name in ("protocols.py", "types.py", "interfaces.py")
+        or file_name.endswith(("_protocol.py", "_types.py", "_interfaces.py", ".d.ts"))
+    ):
+        return NonLogicFile(path=file.path, by="rule")
+
     # Pass to AST inspection
     return None
