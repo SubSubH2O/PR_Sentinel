@@ -99,3 +99,36 @@ def test_secret_verify_llm_exception_falls_back_to_real():
     assert bb.secret_verdicts[0].is_real is True
     assert "failed" in res["verdicts"][0]["reflection"]
     assert len(bb.comment_drafts) == 1
+
+
+def test_secret_verify_test_file_treated_as_safe_dummy():
+    meta = PRMeta(pr_id=11, base="main", head="feat", head_sha="def", author="dev")
+    bb = BlackBoard(
+        meta=meta,
+        files=[
+            PRFile(
+                path="tests/fixtures/tokens.json",
+                status="modified",
+                blob_sha="222",
+                diff="""@@ -1,3 +1,4 @@
++  "github_token": "ghp_1234567890abcdefghijklmnopqrstuvwxyz"
+""",
+            )
+        ],
+        secret_candidates=[
+            SecretCandidate(
+                id="s2",
+                path="tests/fixtures/tokens.json",
+                line=1,
+                type="github_token",
+                masked="ghp_****",
+            )
+        ],
+    )
+
+    # When no LLM caller is passed, fallback heuristic handles test files as safe dummy
+    res = run_secret_verify(bb, ["s2"])
+    assert res["status"] == "ok"
+    assert bb.secret_verdicts[0].is_real is False
+    assert len(bb.comment_drafts) == 0
+

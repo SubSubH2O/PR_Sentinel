@@ -17,7 +17,32 @@ PR Sentinel is an automated GitHub Pull Request pre-review agent built with Pyth
 - **AST Parser Engine:** Tree-sitter (`tree-sitter`, `tree-sitter-python`, `tree-sitter-typescript`) for language-agnostic syntax extraction and symbol coverage.
 - **Inference Engine:** Local Ollama running `qwen2.5-coder:7b-instruct-q3_K_M` with JSON schema decoding and temperature 0.0.
 - **GitHub Integration:** Asynchronous HTTP client via `httpx` (direct REST API v3 interaction for diffs, comments, and statuses with zero bloated SDKs).
-- **Testing:** `pytest` unit test suite (96 tests running in 1.09s) and full 100-PR benchmark evaluation harness (`tests/pr_sentinel_dataset_100.json`).
+- **Testing:** `pytest` unit test suite (109 unit tests running in ~1.2s) and full 200-PR live benchmark harness (`tests/pr_sentinel_dataset_100.json` + `tests/pr_sentinel_holdout_100.json`).
+
+---
+
+## 2.1 Benchmark Performance (200-PR Live Suite)
+
+The Phase 1 Strategic Planner and Bounded Batch Executor ([ADR-033](file:///Users/sjw/Documents/PR_Sentinel/docs/decisions.md)) was evaluated against a combined 200-PR benchmark suite (563 commits) running live against `qwen2.5-coder:7b`:
+
+| Benchmark Metric | Dataset 100 (Standard) | Holdout 100 (Unseen Blind) | **Combined (200 PRs)** |
+| :--- | :--- | :--- | :--- |
+| **Pull Requests** | 100 PRs | 100 PRs | **200 PRs** |
+| **Commits Evaluated** | 298 commits | 265 commits | **563 commits** |
+| **Execution Latency** | 1,408s (~23.4 min) | 1,329s (~22.1 min) | **2,737s (~45.5 min)** |
+| **Average Per-Commit Time** | 4.73s / commit | 5.01s / commit | **4.86s / commit** |
+| **Exact 3-Way Verdict Accuracy** | **86.6%** (258/298) | **78.9%** (209/265) | **82.9% (467/563)** |
+| **Binary Clean vs Flawed Accuracy** | **94.3%** (281/298) | **90.6%** (240/265) | **92.5% (521/563)** |
+| **Blocker Detection Recall** | **100.0%** (68/68) | **93.9%** (78/83) | **96.7% (146/151)** |
+| **Orchestrator Crashes / Timeouts** | **0** | **0** | **0** |
+
+### Combined 200-PR Verdict Confusion Matrix (563 Commits)
+```
+               Approve   Warn    Block
+  Approve:     289       31      4      (Clean commits: 289 approved, 35 flagged)
+  Warn:        2         86      0      (Warning commits: 86 warned, 2 approved)
+  Block:       5         54      92     (Blocker commits: 146 caught, 5 missed)
+```
 
 ---
 
@@ -45,10 +70,10 @@ flowchart TD
         Classify --> BB[(Initialize BlackBoard)]
     end
 
-    subgraph S2["Phase 1: Multi-Tool Orchestrator Loop"]
-        BB --> Dispatcher{Default Policy Dispatcher}
-        Dispatcher -->|Secrets Pending| ToolSec[run_secret_verify: LLM Filter]
-        Dispatcher -->|Logic Files Pending| ToolMap[map_tests: 2-Stage Discovery]
+    subgraph S2["Phase 1: Strategic Planner & Bounded Batch Pipeline (ADR-033)"]
+        BB --> MandChecks[Python Mandatory Checks: Secrets, Tests, AST, Async]
+        MandChecks --> ToolSec[run_secret_verify: LLM Filter]
+        MandChecks --> ToolMap[map_tests: 2-Stage Discovery]
         
         subgraph ToolMapDetails["2-Stage Test Discovery"]
             ToolMap -->|Stage 1: < 5ms| ASTScan[AST Tree-sitter Scan in tests/]
@@ -58,13 +83,15 @@ flowchart TD
             AgentFallback -->|core_logic| Missing[Flag ⚠️ Missing Test]
         end
 
-        Dispatcher -->|Covered Files Pending| ToolAST[ast_test_check: Symbol Assertions]
-        Dispatcher -->|Async Support Pending| ToolAsync[async_check: Floating Promises]
-        Dispatcher -->|Untriaged Logic| ToolRuntime[runtime_check: Fatal Bug Probe]
-        Dispatcher -->|LLM Drafts Pending| ToolJudge[judge: Noise Reduction]
-        Dispatcher -->|All Handled| ToolFinish[finish: Completion Gate]
+        MandChecks --> ToolAST[ast_test_check: Symbol Assertions]
+        MandChecks --> ToolAsync[async_check: Floating Promises]
+        
+        MandChecks --> Planner[Strategic Planner: LLM Triage from FileSignatures]
+        Planner -->|ReviewPlan <= 5 targets| BatchExec[Bounded Batch Executor]
+        BatchExec --> ToolRuntime[runtime_check: Targeted Logic Files]
+        BatchExec --> ToolJudge[judge: Noise Reduction]
+        ToolJudge --> ToolFinish[finish: Completion Gate]
         ToolFinish --> GatePassed{Gate Invariants Met?}
-        GatePassed -->|No| Dispatcher
         GatePassed -->|Yes| P1Done[(Phase 1 Complete BlackBoard)]
     end
 
@@ -104,6 +131,7 @@ PR_Sentinel/
 │   ├── run_benchmark_100.py  # 100-PR benchmark evaluation suite
 │   └── trigger_live_review.py# Real PR network evaluation runner
 └── tests/
-    ├── pr_sentinel_dataset_100.json # Benchmark dataset (100 PRs, 298 commits)
-    └── unit/                 # 96 unit tests running in ~1.0s
+    ├── pr_sentinel_dataset_100.json # Standard benchmark dataset (100 PRs, 298 commits)
+    ├── pr_sentinel_holdout_100.json # Unseen holdout benchmark dataset (100 PRs, 265 commits)
+    └── unit/                 # 109 unit tests running in ~1.2s
 ```

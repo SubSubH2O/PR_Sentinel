@@ -11,6 +11,7 @@ HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 # Rule name normalization for Gitleaks rule IDs
 GITLEAKS_RULE_MAP = {
     "aws-access-token": "aws_key",
+    "aws-access-token-loose": "aws_key",
     "github-pat": "github_token",
     "github-fine-grained-pat": "github_token",
     "stripe-api-token": "stripe_key",
@@ -79,6 +80,7 @@ def scan_and_redact(
             current_file_line += 1
 
     raw_findings: list[Tuple[int, str, str]] = []
+    seen_findings: set[Tuple[int, str]] = set()
     for finding in _scan_with_gitleaks(diff):
         diff_line_num = finding.get("StartLine", 0)
         token = str(finding.get("Secret") or finding.get("Match") or "").strip('"\'')
@@ -88,6 +90,11 @@ def scan_and_redact(
         info = diff_line_info.get(diff_line_num)
         if info and info[1]:
             file_line = max(1, info[0])
+            finding_key = (file_line, token)
+            if finding_key in seen_findings:
+                continue
+            seen_findings.add(finding_key)
+
             rule_id = str(finding.get("RuleID") or "secret")
             normalized_type: str = GITLEAKS_RULE_MAP.get(rule_id) or rule_id.replace("-", "_")
             if token.startswith("sk-") and not token.startswith("sk_live_") and not token.startswith("sk_test_"):

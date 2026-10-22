@@ -18,18 +18,36 @@ def detect_floating_promises_ts(code: str) -> list[dict]:
     findings = []
     lines = code.splitlines()
 
-    # Heuristic for common floating promise patterns:
-    # Function calls ending in Async(...) or known async calls (fetch, save, dispatch, send, publish)
-    # without `await` at the start of the expression and without `.catch(`
+    # Pattern 1: Function declarations must NOT be flagged as floating calls
+    func_def_pattern = re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\b")
+
+    # Pattern 2: Floating async calls (calls to async methods without await or .catch)
     async_call_pattern = re.compile(
         r"(?<!await\s)\b([a-zA-Z0-9_.]*(?:[Aa]sync|[Ff]etch|save|dispatch|send|publish)[a-zA-Z0-9_]*\s*\([^;]*\))(?!\s*\.catch)"
     )
 
+    # Pattern 3: Async callback in forEach (unawaited loop: e.g. rows.forEach(async (r) => ...))
+    foreach_async_pattern = re.compile(r"\.forEach\s*\(\s*async\b")
+
     for idx, line in enumerate(lines, start=1):
         stripped = line.strip()
-        # Skip comments or lines with await
-        if stripped.startswith("//") or stripped.startswith("*") or "await " in stripped:
+        # Skip comments or function definitions
+        if stripped.startswith("//") or stripped.startswith("*") or func_def_pattern.match(stripped):
             continue
+
+        # Check for unawaited async loop in forEach
+        if foreach_async_pattern.search(stripped):
+            findings.append({
+                "line": idx,
+                "call": "forEach(async ...)",
+                "snippet": stripped,
+            })
+            continue
+
+        # Skip lines with await
+        if "await " in stripped:
+            continue
+
         match = async_call_pattern.search(stripped)
         if match:
             findings.append({

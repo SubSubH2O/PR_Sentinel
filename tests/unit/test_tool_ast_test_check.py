@@ -150,3 +150,43 @@ def test_ast_test_check_ignores_private_symbols():
     assert "public_func" in checked_symbols
     assert "_internal_helper" not in checked_symbols
     assert len(bb.comment_drafts) == 0
+
+
+def test_ast_test_check_unavailable_test_file_marks_skipped():
+    meta = PRMeta(pr_id=2, base="main", head="feat", head_sha="222", author="dev")
+    bb = BlackBoard(
+        meta=meta,
+        files=[
+            PRFile(
+                path="src/service.py",
+                status="modified",
+                blob_sha="aaa",
+                diff="@@ -0,0 +1,2 @@\ndef serve():\n    pass\n",
+                language="python",
+            ),
+        ],
+        logic_files=[
+            LogicFile(
+                path="src/service.py",
+                by="ast",
+                language="python",
+                supports=["ast_test_check"],
+            )
+        ],
+        covered_files=[
+            CoveredFile(
+                logic_file="src/service.py",
+                test_files=["tests/historical_test.py"],
+                mapped_by="import",
+                verified_by_ast=True,
+            )
+        ],
+    )
+
+    res = ast_test_check(bb, "src/service.py")
+    assert res["status"] == "ok"
+    assert len(bb.ast_test_checks) == 1
+    assert bb.ast_test_checks[0].skipped is True
+    # Zero spurious comment drafts emitted
+    assert len(bb.comment_drafts) == 0
+

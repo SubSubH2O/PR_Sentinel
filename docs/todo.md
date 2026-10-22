@@ -40,3 +40,11 @@
 - [x] Direct async GitHub REST API client with httpx (`github.py`)
 - [x] Live PR review runner script (`scripts/trigger_live_review.py`)
 - [x] Unit test suite covering security, state recovery, and webhook routing (91 tests passing)
+
+## Phase 4: Strategic Planner & Bounded Batch Executor (Complete)
+- [x] Step 1: Define `FileSignature` and `ReviewPlan` contracts (`src/pr_sentinel/models/review_plan.py`)
+- [x] Step 2: Implement compact signature extraction in Phase 0 / Intake (`src/pr_sentinel/phase0/signature.py`)
+- [x] Step 3: Implement batch executor & heuristic fallback plan in Phase 1 (`src/pr_sentinel/phase1/orchestrator.py`, `src/pr_sentinel/phase1/planner.py`)
+- [x] Step 4: Implement LLM strategic planner prompt & parser (`src/pr_sentinel/llm/ollama.py`)
+- [x] Step 5: Benchmark against PR #16 and evaluate orchestration call reduction and finding recall
+

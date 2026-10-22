@@ -575,3 +575,33 @@
   2. *Diff-Only Test Matching*: Rejected; test suites written on default branches or imports at the top of test files outside the PR diff hunk were completely invisible.
 * **Rationale**:
   - Eliminated test detection false alarms across 46 modified files in dogfooding PR #16, dropping noise from 18 spurious warnings to 5 verified findings.
+
+---
+
+## ADR-033: Strategic Planner and Bounded Batch Executor Architecture
+* **Date**: 2026-10-21
+* **Decision**:
+  1. **Replace Turn-by-Turn Micro-Stepping with Two-Phase Strategic Triage**:
+     - Replace the 54+ turn `while` loop with a two-phase architecture:
+       - **Intake**: Extract compact `FileSignature` (paths, line counts, changed/new symbols, imports; zero raw diffs).
+       - **Strategic Planner**: A single LLM prompt triage step outputting a validated `ReviewPlan` prioritizing high-risk targets for `runtime_check` (bounded to $\le 5$ files).
+  2. **Strict Boundary Between Python Determinism and Semantic Budget**:
+     - Python guarantees mandatory checks run unconditionally (Gitleaks secret verification, deterministic AST test discovery, async checks).
+     - The LLM planner allocates expensive semantic review budget and cannot bypass baseline security invariants.
+  3. **Bounded Batch Execution with Fail-Safe Fallback**:
+     - Python executes tools in bounded batches over the planned target files.
+     - If the LLM planner fails, times out, or returns invalid schema, fallback to `default_review_plan` with telemetry flag `planning_failed=True`.
+* **Alternatives Considered**:
+  1. *Per-file turn-by-turn micro-stepping (`get_dispatcher`)*: Tripped 150-step limit on large PRs (PR #16 with 46 files took 54+ turns) due to context bloat and attention drift.
+  2. *Hardcoded `default_policy_dispatcher`*: Stripped autonomy from the agent, reducing it to an `if/elif` Python script.
+  3. *Unbounded batching (dumping all diffs into single LLM prompt)*: Recreates context bloat and token limit exhaustion.
+* **Rationale**:
+  - Restores genuine agentic autonomy while dropping orchestration calls from 54+ down to 2, strictly bounds token context, and enforces non-bypassable security invariants.
+  - **Empirical Validation (Combined 200-PR Live Benchmark)**:
+    - Evaluated across 200 PRs (563 commits) on `qwen2.5-coder:7b`:
+      - Standard 100 Dataset: 86.6% exact verdict accuracy (258/298 commits), 100% blocker recall (68/68).
+      - Unseen Holdout 100 Dataset: 78.9% exact verdict accuracy (209/265 commits), 90.6% binary accuracy.
+      - Combined 200-PR Total: **82.9% exact accuracy (467/563)**, **92.5% binary accuracy (521/563)**, 96.7% blocker recall (146/151).
+    - Reduced review latency by ~32% (from 6.93s/commit to 4.86s/commit) with **0 timeouts, crashes, or fuse blowouts** across all 563 commits.
+
+

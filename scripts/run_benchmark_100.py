@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -36,6 +37,8 @@ def evaluate_benchmark(
 
     meta_info = data.get("meta", {})
     prs = data.get("pull_requests", [])
+    if not prs and "commits" in data:
+        prs = [data]
     if offset > 0:
         prs = prs[offset:]
     if limit and limit > 0:
@@ -78,7 +81,8 @@ def evaluate_benchmark(
 
     for pr_idx, pr in enumerate(prs, 1):
         pr_id = pr["id"]
-        pr_id_num = int(pr_id.replace("PR-", ""))
+        digits = re.sub(r"\D", "", pr_id)
+        pr_id_num = int(digits) if digits else pr_idx
         title = pr.get("title", "")
         expected_findings_list = pr.get("findings", [])
 
@@ -141,6 +145,7 @@ def evaluate_benchmark(
                 bb,
                 dispatcher=dispatcher,
                 tool_callers=tool_callers,
+                state=state,
             )
 
             # 3. Run Phase 2

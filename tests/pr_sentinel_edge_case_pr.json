@@ -1,0 +1,2257 @@
+{
+ "title": "Edge-case suite: payments, reports, integrations",
+ "description": "Fixes the issue reported by support.",
+ "author": "elif",
+ "base_branch": "main",
+ "base_sha": "bf7bac806081598a878e2f264d9b1ecb19dd8b7c",
+ "head_branch": "feat/edge-case-suite-payments-reports",
+ "state": "open",
+ "commits": [
+  {
+   "sha": "46b26a22eccdf03eeddf52ecf4076c19ace32720",
+   "parent": "bf7bac806081598a878e2f264d9b1ecb19dd8b7c",
+   "index": 0,
+   "message": "Add payment client with tests",
+   "author": "elif",
+   "files": [
+    {
+     "path": "src/payments/client.py",
+     "language": "python",
+     "status": "added",
+     "additions": 12,
+     "deletions": 0,
+     "patch": "--- a/src/payments/client.py\n+++ b/src/payments/client.py\n@@ -0,0 +1,12 @@\n+import os\n+import requests\n+\n+BASE_URL = \"https://api.pay.example.com\"\n+AWS_ACCESS_KEY_ID = \"AKIAUJZDE8GXD6NCF10E\"\n+\n+class PaymentClient:\n+    def __init__(self, session=None):\n+        self.session = session or requests.Session()\n+\n+    def charge(self, amount_cents, token):\n+        return self.session.post(f\"{BASE_URL}/charge\", json={\"amount\": amount_cents, \"token\": token})",
+     "content_after": "import os\nimport requests\n\nBASE_URL = \"https://api.pay.example.com\"\nAWS_ACCESS_KEY_ID = \"AKIAUJZDE8GXD6NCF10E\"\n\nclass PaymentClient:\n    def __init__(self, session=None):\n        self.session = session or requests.Session()\n\n    def charge(self, amount_cents, token):\n        return self.session.post(f\"{BASE_URL}/charge\", json={\"amount\": amount_cents, \"token\": token})"
+    },
+    {
+     "path": "tests/test_client.py",
+     "language": "python",
+     "status": "added",
+     "additions": 8,
+     "deletions": 0,
+     "patch": "--- a/tests/test_client.py\n+++ b/tests/test_client.py\n@@ -0,0 +1,8 @@\n+from src.payments.client import PaymentClient\n+\n+def test_charge_calls_post():\n+    class S:\n+        def post(self, url, json):\n+            return json\n+    c = PaymentClient(S())\n+    assert c.charge(100, 't')['amount'] == 100",
+     "content_after": "from src.payments.client import PaymentClient\n\ndef test_charge_calls_post():\n    class S:\n        def post(self, url, json):\n            return json\n    c = PaymentClient(S())\n    assert c.charge(100, 't')['amount'] == 100"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F1"
+    ],
+    "new_findings": [
+     "F1"
+    ],
+    "resolved_findings": []
+   },
+   "timestamp": "2026-09-12T10:49:00Z"
+  },
+  {
+   "sha": "3f26e16af1d4d14aa605882ac89cd1997cd89641",
+   "parent": "46b26a22eccdf03eeddf52ecf4076c19ace32720",
+   "index": 1,
+   "message": "Add environment configs and CI",
+   "author": "elif",
+   "files": [
+    {
+     "path": "config/prod.env",
+     "language": "dotenv",
+     "status": "added",
+     "additions": 2,
+     "deletions": 0,
+     "patch": "--- a/config/prod.env\n+++ b/config/prod.env\n@@ -0,0 +1,2 @@\n+LOG_LEVEL=info\n+STRIPE_SECRET_KEY=sk_live_jIhKtJ0RlgLKOmxgJTeKdNnF",
+     "content_after": "LOG_LEVEL=info\nSTRIPE_SECRET_KEY=sk_live_jIhKtJ0RlgLKOmxgJTeKdNnF"
+    },
+    {
+     "path": ".github/workflows/deploy.yml",
+     "language": "yaml",
+     "status": "added",
+     "additions": 9,
+     "deletions": 0,
+     "patch": "--- a/.github/workflows/deploy.yml\n+++ b/.github/workflows/deploy.yml\n@@ -0,0 +1,9 @@\n+name: deploy\n+on: push\n+jobs:\n+  ship:\n+    runs-on: ubuntu-latest\n+    steps:\n+      - run: ./deploy.sh\n+        env:\n+          API_TOKEN: ${{ secrets.API_TOKEN }}",
+     "content_after": "name: deploy\non: push\njobs:\n  ship:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./deploy.sh\n        env:\n          API_TOKEN: ${{ secrets.API_TOKEN }}"
+    },
+    {
+     "path": "src/payments/settings.py",
+     "language": "python",
+     "status": "added",
+     "additions": 4,
+     "deletions": 0,
+     "patch": "--- a/src/payments/settings.py\n+++ b/src/payments/settings.py\n@@ -0,0 +1,4 @@\n+import os\n+\n+STRIPE_KEY = os.environ[\"STRIPE_SECRET_KEY\"]\n+DB_URL = os.getenv(\"DATABASE_URL\")",
+     "content_after": "import os\n\nSTRIPE_KEY = os.environ[\"STRIPE_SECRET_KEY\"]\nDB_URL = os.getenv(\"DATABASE_URL\")"
+    },
+    {
+     "path": "config/example.env",
+     "language": "dotenv",
+     "status": "added",
+     "additions": 3,
+     "deletions": 0,
+     "patch": "--- a/config/example.env\n+++ b/config/example.env\n@@ -0,0 +1,3 @@\n+STRIPE_SECRET_KEY=YOUR_API_KEY_HERE\n+GITHUB_TOKEN=changeme\n+AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
+     "content_after": "STRIPE_SECRET_KEY=YOUR_API_KEY_HERE\nGITHUB_TOKEN=changeme\nAWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F1",
+     "F2"
+    ],
+    "new_findings": [
+     "F2"
+    ],
+    "resolved_findings": []
+   },
+   "timestamp": "2026-09-12T14:54:55Z"
+  },
+  {
+   "sha": "6bef4ba6e1a02da187e966ece6615d3142f505f7",
+   "parent": "3f26e16af1d4d14aa605882ac89cd1997cd89641",
+   "index": 2,
+   "message": "Add integrations",
+   "author": "elif",
+   "files": [
+    {
+     "path": "src/integrations/webhooks.py",
+     "language": "python",
+     "status": "added",
+     "additions": 5,
+     "deletions": 0,
+     "patch": "--- a/src/integrations/webhooks.py\n+++ b/src/integrations/webhooks.py\n@@ -0,0 +1,5 @@\n+import os\n+\n+SLACK_TOKEN_B64 = \"eG94Yi02MTc2MDMxMzcyMTUtOTAxMDkyODE1OTAxLTNuTnlqT3E5d014RWhoMkZERUV0ZmpnVg==\"\n+SENDGRID_KEY = \"SG.vVqE1SkHbn88HxjSI\" + \"6bWHt.P3fS2qHx6kwXoIIXGvOoNZYW2mZp0zVZomHFwUbbYrE\"\n+# old key: GITHUB_TOKEN = \"ghp_UCsMehGAkWvj7FAc9QeWJKY40uvSwMFLZDe1\"",
+     "content_after": "import os\n\nSLACK_TOKEN_B64 = \"eG94Yi02MTc2MDMxMzcyMTUtOTAxMDkyODE1OTAxLTNuTnlqT3E5d014RWhoMkZERUV0ZmpnVg==\"\nSENDGRID_KEY = \"SG.vVqE1SkHbn88HxjSI\" + \"6bWHt.P3fS2qHx6kwXoIIXGvOoNZYW2mZp0zVZomHFwUbbYrE\"\n# old key: GITHUB_TOKEN = \"ghp_UCsMehGAkWvj7FAc9QeWJKY40uvSwMFLZDe1\""
+    },
+    {
+     "path": "deploy/keys/service.pem",
+     "language": "pem",
+     "status": "added",
+     "additions": 10,
+     "deletions": 0,
+     "patch": "--- a/deploy/keys/service.pem\n+++ b/deploy/keys/service.pem\n@@ -0,0 +1,10 @@\n+-----BEGIN RSA PRIVATE KEY-----\n+CnD8zRA9a9SkpXz9w3QlY7Zkuvqdt7s8Stqcbnr3yBdGBLEPH1qhT61qtc4xatws\n+8phP9nhFyJfm5di4PzJ59FHz5r1pY4OjE2jBMptUsGr7CmY+uCu3ZR1zTOlUcR64\n+cXQLioDnkHIfxIq2HZt/PlJhx2jIclHkCiHp6bR1IqfEouHgxzNNAL5wIScGebcy\n+8F5n3/YNBDRzrZSgqbjG3uhkWKFLf6xuI5aHUQPFeNBTxaQWk8JzFalHlsZfYcMM\n+DktXP/tKsf2rcDkdfrUnW5gcF+Ha6ili8GjHEAD6/Wj9KfzjsQGMrb9h+ImB+LK7\n+77pzNk8cL6j5IXAAjlsHUqJoUD/+Ydua+5ZMs1SWOpQaPRYpzbLGViYXjU2JgJng\n+KtFI3OyV2dZAkg05rK+gqv81RKMGHZEM9YpvujA/C5Q52ryFlwRlOEVHzc0X0AWI\n+Rh/JUqBlIFXZ53Ncqe28+ajY75FnCttn6kfaqDeMqG3omjMyXHCabM6JOF8EFd0N\n+-----END RSA PRIVATE KEY-----",
+     "content_after": "-----BEGIN RSA PRIVATE KEY-----\nCnD8zRA9a9SkpXz9w3QlY7Zkuvqdt7s8Stqcbnr3yBdGBLEPH1qhT61qtc4xatws\n8phP9nhFyJfm5di4PzJ59FHz5r1pY4OjE2jBMptUsGr7CmY+uCu3ZR1zTOlUcR64\ncXQLioDnkHIfxIq2HZt/PlJhx2jIclHkCiHp6bR1IqfEouHgxzNNAL5wIScGebcy\n8F5n3/YNBDRzrZSgqbjG3uhkWKFLf6xuI5aHUQPFeNBTxaQWk8JzFalHlsZfYcMM\nDktXP/tKsf2rcDkdfrUnW5gcF+Ha6ili8GjHEAD6/Wj9KfzjsQGMrb9h+ImB+LK7\n77pzNk8cL6j5IXAAjlsHUqJoUD/+Ydua+5ZMs1SWOpQaPRYpzbLGViYXjU2JgJng\nKtFI3OyV2dZAkg05rK+gqv81RKMGHZEM9YpvujA/C5Q52ryFlwRlOEVHzc0X0AWI\nRh/JUqBlIFXZ53Ncqe28+ajY75FnCttn6kfaqDeMqG3omjMyXHCabM6JOF8EFd0N\n-----END RSA PRIVATE KEY-----"
+    },
+    {
+     "path": "k8s/db.yaml",
+     "language": "yaml",
+     "status": "added",
+     "additions": 4,
+     "deletions": 0,
+     "patch": "--- a/k8s/db.yaml\n+++ b/k8s/db.yaml\n@@ -0,0 +1,4 @@\n+apiVersion: v1\n+kind: Secret\n+stringData:\n+  DATABASE_URL: postgres://admin:qmSM9wCZ7Uw9xf@prod-db.internal:5432/app",
+     "content_after": "apiVersion: v1\nkind: Secret\nstringData:\n  DATABASE_URL: postgres://admin:qmSM9wCZ7Uw9xf@prod-db.internal:5432/app"
+    },
+    {
+     "path": "src/i18n/greetings.py",
+     "language": "python",
+     "status": "added",
+     "additions": 3,
+     "deletions": 0,
+     "patch": "--- a/src/i18n/greetings.py\n+++ b/src/i18n/greetings.py\n@@ -0,0 +1,3 @@\n+# -*- coding: utf-8 -*-\n+GREETING = \"héllo 🌍 wörld — ¿qué tal?\"\n+STRIPE_RESTRICTED = \"rk_live_RIBXuDL7DxtpYlSXpfKtHF4v\"",
+     "content_after": "# -*- coding: utf-8 -*-\nGREETING = \"héllo 🌍 wörld — ¿qué tal?\"\nSTRIPE_RESTRICTED = \"rk_live_RIBXuDL7DxtpYlSXpfKtHF4v\""
+    },
+    {
+     "path": "config/blob.json",
+     "language": "json",
+     "status": "added",
+     "additions": 1,
+     "deletions": 0,
+     "patch": "--- a/config/blob.json\n+++ b/config/blob.json\n@@ -0,0 +1 @@\n+{\"data\":[906,356,3180,8164,6881,1328,4214,3732,6952,6065,3715,8076,558,5538,6890,5936,6493,3245,110,4785,8271,1104,3362,8121,3283,5107,3177,3781,7620,3628,4342,4832,1785,8122,9995,3068,3658,7947,6832,924,9745,2398,6446,890,3488,387,9766,2325,6805,849,985,3016,6444,7366,5147,1854,1300,2713,5394,3124,3039,8598,7661,522,5108,6203,6125,5434,7248,2773,1785,47,1281,4584,1323,5758,6884,2026,9193,3398,6228,5843,5057,7085,1437,807,7757,3206,6106,8872,7312,3162,5297,5967,7774,496,6730,4063,6631,666,6153,571,7603,1025,1015,4210,3193,1029,9922,5555,5946,4461,5488,714,4295,5185,4515,4872,61,9757,1070,397,3831,1757,7785,7630,6332,4113,7044,8085,2174,8135,2997,142,4969,2479,9949,3868,5370,5235,7549,5928,9760,1294,8386,3232,6417,2620,4051,6680,1060,554,7892,9053,8922,5337,2632,6988,1723,1182,4339,1377,3413,1579,6898,8167,7323,2837,3837,2177,6829,7551,3849,8823,1985,4815,4813,4577,9287,4385,6110,4162,4265,3263,7199,4053,3043,4019,3858,2512,4609,9474,3084,5346,1061,6489,4123,4029,8312,8623,3790,1647,7600,606,1676,73,7778,3786,7344,6125,661,4811,3815,1953,825,3105,9838,9555,3181,1230,6098,8399,2912,7358,9880,4258,103,1733,9767,5729,3565,613,6040,5570,2316,723,3341,4176,626,9820,3333,186,5361,6700,6091,3033,5115,1276,3332,515,8120,8979,7921,1036,6687,1661,6476,9013,2532,8749,1493,2681,6517,4442,6713,4641,5039,6845,841,5117,9281,5852,6784,6823,298,5960,3230,6401,6635,3336,96,7113,2565,6942,1860,1482,6655,9466,5975,7551,2663,2129,243,846,9036,2334,6499,1458,9385,6075,8265,2812,2390,5700,4641,2651,8538,2814,1099,1782,6287,8036,3233,4941,2075,712,7909,5153,874,9955,6355,1413,2625,3638,6627,3213,7748,2997,9263,3573,683,6549,8485,2563,6284,5885,2016,2448,4047,3155,673,9213,624,5311,1928,6387,9822,7466,9012,5017,6882,5049,9545,4083,6975,6376,6020,7320,8250,7181,2928,382,57,8019,7623,3854,7320,7508,2942,7753,6559,1754,1099,2104,5874,7054,5985,1502,7241,8263,8358,667,666,2134,1347,5140,8380,1310,889,8256,6190,2231,423,1087,1795,3173,2156,8058,4716,2705],\"token\":\"ghp_pzz63FfkCzJr4i0B3JrTAwR4y9ojfljoQoaF\"}",
+     "content_after": "{\"data\":[906,356,3180,8164,6881,1328,4214,3732,6952,6065,3715,8076,558,5538,6890,5936,6493,3245,110,4785,8271,1104,3362,8121,3283,5107,3177,3781,7620,3628,4342,4832,1785,8122,9995,3068,3658,7947,6832,924,9745,2398,6446,890,3488,387,9766,2325,6805,849,985,3016,6444,7366,5147,1854,1300,2713,5394,3124,3039,8598,7661,522,5108,6203,6125,5434,7248,2773,1785,47,1281,4584,1323,5758,6884,2026,9193,3398,6228,5843,5057,7085,1437,807,7757,3206,6106,8872,7312,3162,5297,5967,7774,496,6730,4063,6631,666,6153,571,7603,1025,1015,4210,3193,1029,9922,5555,5946,4461,5488,714,4295,5185,4515,4872,61,9757,1070,397,3831,1757,7785,7630,6332,4113,7044,8085,2174,8135,2997,142,4969,2479,9949,3868,5370,5235,7549,5928,9760,1294,8386,3232,6417,2620,4051,6680,1060,554,7892,9053,8922,5337,2632,6988,1723,1182,4339,1377,3413,1579,6898,8167,7323,2837,3837,2177,6829,7551,3849,8823,1985,4815,4813,4577,9287,4385,6110,4162,4265,3263,7199,4053,3043,4019,3858,2512,4609,9474,3084,5346,1061,6489,4123,4029,8312,8623,3790,1647,7600,606,1676,73,7778,3786,7344,6125,661,4811,3815,1953,825,3105,9838,9555,3181,1230,6098,8399,2912,7358,9880,4258,103,1733,9767,5729,3565,613,6040,5570,2316,723,3341,4176,626,9820,3333,186,5361,6700,6091,3033,5115,1276,3332,515,8120,8979,7921,1036,6687,1661,6476,9013,2532,8749,1493,2681,6517,4442,6713,4641,5039,6845,841,5117,9281,5852,6784,6823,298,5960,3230,6401,6635,3336,96,7113,2565,6942,1860,1482,6655,9466,5975,7551,2663,2129,243,846,9036,2334,6499,1458,9385,6075,8265,2812,2390,5700,4641,2651,8538,2814,1099,1782,6287,8036,3233,4941,2075,712,7909,5153,874,9955,6355,1413,2625,3638,6627,3213,7748,2997,9263,3573,683,6549,8485,2563,6284,5885,2016,2448,4047,3155,673,9213,624,5311,1928,6387,9822,7466,9012,5017,6882,5049,9545,4083,6975,6376,6020,7320,8250,7181,2928,382,57,8019,7623,3854,7320,7508,2942,7753,6559,1754,1099,2104,5874,7054,5985,1502,7241,8263,8358,667,666,2134,1347,5140,8380,1310,889,8256,6190,2231,423,1087,1795,3173,2156,8058,4716,2705],\"token\":\"ghp_pzz63FfkCzJr4i0B3JrTAwR4y9ojfljoQoaF\"}"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F1",
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9"
+    ],
+    "new_findings": [
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9"
+    ],
+    "resolved_findings": []
+   },
+   "timestamp": "2026-09-13T15:42:10Z"
+  },
+  {
+   "sha": "965463e3621d78ed41415e97a498a647c1ac4972",
+   "parent": "6bef4ba6e1a02da187e966ece6615d3142f505f7",
+   "index": 3,
+   "message": "Move AWS key to env var and drop old token",
+   "author": "elif",
+   "files": [
+    {
+     "path": "src/payments/client.py",
+     "language": "python",
+     "status": "modified",
+     "additions": 1,
+     "deletions": 1,
+     "patch": "--- a/src/payments/client.py\n+++ b/src/payments/client.py\n@@ -2,7 +2,7 @@\n import requests\n \n BASE_URL = \"https://api.pay.example.com\"\n-AWS_ACCESS_KEY_ID = \"AKIAUJZDE8GXD6NCF10E\"\n+AWS_ACCESS_KEY_ID = os.environ[\"AWS_ACCESS_KEY_ID\"]\n \n class PaymentClient:\n     def __init__(self, session=None):",
+     "content_after": "import os\nimport requests\n\nBASE_URL = \"https://api.pay.example.com\"\nAWS_ACCESS_KEY_ID = os.environ[\"AWS_ACCESS_KEY_ID\"]\n\nclass PaymentClient:\n    def __init__(self, session=None):\n        self.session = session or requests.Session()\n\n    def charge(self, amount_cents, token):\n        return self.session.post(f\"{BASE_URL}/charge\", json={\"amount\": amount_cents, \"token\": token})"
+    },
+    {
+     "path": "config/deprecated.py",
+     "language": "python",
+     "status": "modified",
+     "additions": 1,
+     "deletions": 1,
+     "patch": "--- a/config/deprecated.py\n+++ b/config/deprecated.py\n@@ -1,2 +1,2 @@\n import os\n-GITHUB_TOKEN = \"ghp_f8rESQedUStPKR0CsTy4Qwb8DwkNhFdnXsiV\"\n+GITHUB_TOKEN = os.environ[\"GITHUB_TOKEN\"]",
+     "content_after": "import os\nGITHUB_TOKEN = os.environ[\"GITHUB_TOKEN\"]"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9",
+     "F10"
+    ],
+    "new_findings": [
+     "F10"
+    ],
+    "resolved_findings": [
+     "F1"
+    ]
+   },
+   "timestamp": "2026-09-14T16:46:48Z"
+  },
+  {
+   "sha": "6e45dac31b3629fb0f26f89264f879130b64915a",
+   "parent": "965463e3621d78ed41415e97a498a647c1ac4972",
+   "index": 4,
+   "message": "Add reporting helpers",
+   "author": "elif",
+   "files": [
+    {
+     "path": "src/reports/stats.py",
+     "language": "python",
+     "status": "added",
+     "additions": 24,
+     "deletions": 0,
+     "patch": "--- a/src/reports/stats.py\n+++ b/src/reports/stats.py\n@@ -0,0 +1,24 @@\n+def average(values):\n+    total = sum(values)\n+    return total / len(values)\n+\n+def owner_email(repo, uid):\n+    user = repo.find(uid)\n+    return user.email.lower()\n+\n+def total(rows):\n+    for r in rows:\n+        subtotal += r.amount\n+    return subtotal\n+\n+def drain(q):\n+    while q.size() >= 0:\n+        q.pop()\n+\n+# ---- correct code below: must NOT be flagged ----\n+def safe_average(values):\n+    return sum(values) / len(values) if values else 0\n+\n+def read_text(path):\n+    with open(path) as f:\n+        return f.read()",
+     "content_after": "def average(values):\n    total = sum(values)\n    return total / len(values)\n\ndef owner_email(repo, uid):\n    user = repo.find(uid)\n    return user.email.lower()\n\ndef total(rows):\n    for r in rows:\n        subtotal += r.amount\n    return subtotal\n\ndef drain(q):\n    while q.size() >= 0:\n        q.pop()\n\n# ---- correct code below: must NOT be flagged ----\ndef safe_average(values):\n    return sum(values) / len(values) if values else 0\n\ndef read_text(path):\n    with open(path) as f:\n        return f.read()"
+    },
+    {
+     "path": "web/src/api.js",
+     "language": "javascript",
+     "status": "added",
+     "additions": 12,
+     "deletions": 0,
+     "patch": "--- a/web/src/api.js\n+++ b/web/src/api.js\n@@ -0,0 +1,12 @@\n+import { api } from './client.js';\n+\n+export async function load(id) {\n+  const res = api.fetchUser(id);\n+  return res.json();\n+}\n+\n+export function inc() {\n+  const counter = 0;\n+  counter += 1;\n+  return counter;\n+}",
+     "content_after": "import { api } from './client.js';\n\nexport async function load(id) {\n  const res = api.fetchUser(id);\n  return res.json();\n}\n\nexport function inc() {\n  const counter = 0;\n  counter += 1;\n  return counter;\n}"
+    },
+    {
+     "path": "internal/stats/stats.go",
+     "language": "go",
+     "status": "added",
+     "additions": 17,
+     "deletions": 0,
+     "patch": "--- a/internal/stats/stats.go\n+++ b/internal/stats/stats.go\n@@ -0,0 +1,17 @@\n+package stats\n+\n+func Count(words []string) map[string]int {\n+\tvar m map[string]int\n+\tfor _, w := range words {\n+\t\tm[w]++\n+\t}\n+\treturn m\n+}\n+\n+func Safe(words []string) map[string]int {\n+\tm := make(map[string]int)\n+\tfor _, w := range words {\n+\t\tm[w]++\n+\t}\n+\treturn m\n+}",
+     "content_after": "package stats\n\nfunc Count(words []string) map[string]int {\n\tvar m map[string]int\n\tfor _, w := range words {\n\t\tm[w]++\n\t}\n\treturn m\n}\n\nfunc Safe(words []string) map[string]int {\n\tm := make(map[string]int)\n\tfor _, w := range words {\n\t\tm[w]++\n\t}\n\treturn m\n}"
+    },
+    {
+     "path": "src/main/java/org/demo/util/Ops.java",
+     "language": "java",
+     "status": "added",
+     "additions": 14,
+     "deletions": 0,
+     "patch": "--- a/src/main/java/org/demo/util/Ops.java\n+++ b/src/main/java/org/demo/util/Ops.java\n@@ -0,0 +1,14 @@\n+package org.demo.util;\n+\n+import java.util.*;\n+\n+public class Ops {\n+    public String upper(Map<String, String> m) {\n+        return m.get(\"name\").toUpperCase();\n+    }\n+\n+    public String safeUpper(Map<String, String> m) {\n+        String v = m.get(\"name\");\n+        return v == null ? \"\" : v.toUpperCase();\n+    }\n+}",
+     "content_after": "package org.demo.util;\n\nimport java.util.*;\n\npublic class Ops {\n    public String upper(Map<String, String> m) {\n        return m.get(\"name\").toUpperCase();\n    }\n\n    public String safeUpper(Map<String, String> m) {\n        String v = m.get(\"name\");\n        return v == null ? \"\" : v.toUpperCase();\n    }\n}"
+    },
+    {
+     "path": "src/reports/crlf.py",
+     "language": "python",
+     "status": "added",
+     "additions": 2,
+     "deletions": 0,
+     "patch": "--- a/src/reports/crlf.py\n+++ b/src/reports/crlf.py\n@@ -0,0 +1,2 @@\n+def mean(vals):\r\n+    return sum(vals) / len(vals)\r",
+     "content_after": "def mean(vals):\r\n    return sum(vals) / len(vals)\r"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9",
+     "F10",
+     "F11",
+     "F12",
+     "F13",
+     "F14",
+     "F15",
+     "F16",
+     "F17",
+     "F18",
+     "F19"
+    ],
+    "new_findings": [
+     "F11",
+     "F12",
+     "F13",
+     "F14",
+     "F15",
+     "F16",
+     "F17",
+     "F18",
+     "F19"
+    ],
+    "resolved_findings": []
+   },
+   "timestamp": "2026-09-14T21:58:22Z"
+  },
+  {
+   "sha": "bef7ab5392e335ce1113d4db2b5b52a0f9483373",
+   "parent": "6e45dac31b3629fb0f26f89264f879130b64915a",
+   "index": 5,
+   "message": "Add experimental parser",
+   "author": "elif",
+   "files": [
+    {
+     "path": "src/parser/experimental.py",
+     "language": "python",
+     "status": "added",
+     "additions": 2,
+     "deletions": 0,
+     "patch": "--- a/src/parser/experimental.py\n+++ b/src/parser/experimental.py\n@@ -0,0 +1,2 @@\n+def parse(tokens:\n+    return tokens",
+     "content_after": "def parse(tokens:\n    return tokens"
+    },
+    {
+     "path": "web/src/broken.js",
+     "language": "javascript",
+     "status": "added",
+     "additions": 3,
+     "deletions": 0,
+     "patch": "--- a/web/src/broken.js\n+++ b/web/src/broken.js\n@@ -0,0 +1,3 @@\n+export function f( {\n+  return 1;\n+}",
+     "content_after": "export function f( {\n  return 1;\n}"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9",
+     "F10",
+     "F11",
+     "F12",
+     "F13",
+     "F14",
+     "F15",
+     "F16",
+     "F17",
+     "F18",
+     "F19",
+     "F20",
+     "F21"
+    ],
+    "new_findings": [
+     "F20",
+     "F21"
+    ],
+    "resolved_findings": []
+   },
+   "timestamp": "2026-09-15T04:14:28Z"
+  },
+  {
+   "sha": "4f83ae7518b69c64773031f6725480dc39326771",
+   "parent": "bef7ab5392e335ce1113d4db2b5b52a0f9483373",
+   "index": 6,
+   "message": "Add pricing module",
+   "author": "elif",
+   "files": [
+    {
+     "path": "src/pricing/discount.py",
+     "language": "python",
+     "status": "added",
+     "additions": 4,
+     "deletions": 0,
+     "patch": "--- a/src/pricing/discount.py\n+++ b/src/pricing/discount.py\n@@ -0,0 +1,4 @@\n+def apply_discount(price, pct):\n+    if pct < 0 or pct > 100:\n+        raise ValueError('pct')\n+    return round(price * (1 - pct / 100), 2)",
+     "content_after": "def apply_discount(price, pct):\n    if pct < 0 or pct > 100:\n        raise ValueError('pct')\n    return round(price * (1 - pct / 100), 2)"
+    },
+    {
+     "path": "src/pricing/shipping.py",
+     "language": "python",
+     "status": "added",
+     "additions": 5,
+     "deletions": 0,
+     "patch": "--- a/src/pricing/shipping.py\n+++ b/src/pricing/shipping.py\n@@ -0,0 +1,5 @@\n+def shipping_cost(kg, express=False):\n+    if kg <= 0:\n+        raise ValueError('kg')\n+    base = 5 if kg < 2 else 12\n+    return base * 2 if express else base",
+     "content_after": "def shipping_cost(kg, express=False):\n    if kg <= 0:\n        raise ValueError('kg')\n    base = 5 if kg < 2 else 12\n    return base * 2 if express else base"
+    },
+    {
+     "path": "tests/test_shipping.py",
+     "language": "python",
+     "status": "added",
+     "additions": 11,
+     "deletions": 0,
+     "patch": "--- a/tests/test_shipping.py\n+++ b/tests/test_shipping.py\n@@ -0,0 +1,11 @@\n+import pytest\n+from src.pricing.shipping import shipping_cost\n+\n+@pytest.mark.skip(reason='flaky')\n+def test_ship_basic():\n+    assert shipping_cost(1) == 5\n+\n+@pytest.mark.skip(reason='flaky')\n+def test_ship_bad():\n+    with pytest.raises(ValueError):\n+        shipping_cost(0)",
+     "content_after": "import pytest\nfrom src.pricing.shipping import shipping_cost\n\n@pytest.mark.skip(reason='flaky')\ndef test_ship_basic():\n    assert shipping_cost(1) == 5\n\n@pytest.mark.skip(reason='flaky')\ndef test_ship_bad():\n    with pytest.raises(ValueError):\n        shipping_cost(0)"
+    },
+    {
+     "path": "tests/test_math_utils.py",
+     "language": "python",
+     "status": "modified",
+     "additions": 2,
+     "deletions": 2,
+     "patch": "--- a/tests/test_math_utils.py\n+++ b/tests/test_math_utils.py\n@@ -1,7 +1,7 @@\n from src.payments.math_utils import add, sub\n \n def test_add():\n-    assert add(1, 2) == 3\n+    add(1, 2)\n \n def test_sub():\n-    assert sub(3, 1) == 2\n+    sub(3, 1)",
+     "content_after": "from src.payments.math_utils import add, sub\n\ndef test_add():\n    add(1, 2)\n\ndef test_sub():\n    sub(3, 1)"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9",
+     "F10",
+     "F11",
+     "F12",
+     "F13",
+     "F14",
+     "F15",
+     "F16",
+     "F17",
+     "F18",
+     "F19",
+     "F20",
+     "F21",
+     "F22",
+     "F23",
+     "F24"
+    ],
+    "new_findings": [
+     "F22",
+     "F23",
+     "F24"
+    ],
+    "resolved_findings": []
+   },
+   "timestamp": "2026-09-16T05:44:07Z"
+  },
+  {
+   "sha": "72a31659a2e50add127454b4667a20f1fa2261bd",
+   "parent": "4f83ae7518b69c64773031f6725480dc39326771",
+   "index": 7,
+   "message": "Remove legacy tests",
+   "author": "elif",
+   "files": [
+    {
+     "path": "src/legacy.py",
+     "language": "python",
+     "status": "modified",
+     "additions": 3,
+     "deletions": 0,
+     "patch": "--- a/src/legacy.py\n+++ b/src/legacy.py\n@@ -1,2 +1,5 @@\n def old_rate(x):\n     return x * 1.2\n+\n+def old_rate_v2(x):\n+    return x * 1.25",
+     "content_after": "def old_rate(x):\n    return x * 1.2\n\ndef old_rate_v2(x):\n    return x * 1.25"
+    },
+    {
+     "path": "tests/test_legacy.py",
+     "language": "python",
+     "status": "deleted",
+     "additions": 0,
+     "deletions": 4,
+     "patch": "--- a/tests/test_legacy.py\n+++ b/tests/test_legacy.py\n@@ -1,4 +0,0 @@\n-from src.legacy import old_rate\n-\n-def test_old_rate():\n-    assert old_rate(10) == 12.0",
+     "content_after": ""
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9",
+     "F10",
+     "F11",
+     "F12",
+     "F13",
+     "F14",
+     "F15",
+     "F16",
+     "F17",
+     "F18",
+     "F19",
+     "F20",
+     "F21",
+     "F22",
+     "F23",
+     "F24",
+     "F25"
+    ],
+    "new_findings": [
+     "F25"
+    ],
+    "resolved_findings": []
+   },
+   "timestamp": "2026-09-17T07:08:33Z"
+  },
+  {
+   "sha": "2b5ff4891e5dc9328776e7f1ccacc27ad909f03f",
+   "parent": "72a31659a2e50add127454b4667a20f1fa2261bd",
+   "index": 8,
+   "message": "Assets, lockfile, generated code, misc",
+   "author": "elif",
+   "files": [
+    {
+     "path": "assets/logo.png",
+     "language": "binary",
+     "status": "added",
+     "additions": 0,
+     "deletions": 0,
+     "patch": "",
+     "content_after": "",
+     "binary": true,
+     "size_bytes": 2048
+    },
+    {
+     "path": "package-lock.json",
+     "language": "json",
+     "status": "added",
+     "additions": 24,
+     "deletions": 0,
+     "patch": "--- a/package-lock.json\n+++ b/package-lock.json\n@@ -0,0 +1,24 @@\n+{\n+  \"packages\": {\n+    \"node_modules/pkg0\": {\n+      \"version\": \"1.0.0\",\n+      \"integrity\": \"sha512-CiSGuPJ6sG9AHEOVezxZuJPWvHogU5nGYVHWVsUQk4DwgLGNOaeCtL31Ugq+DfcgaTMnTC0MrAU8urbFt5misI==\"\n+    },\n+    \"node_modules/pkg1\": {\n+      \"version\": \"1.1.0\",\n+      \"integrity\": \"sha512-ZHbhS4/FvafhdZxEuhnbzs0z1wNiMg9aW37k5wCnHDepQHgI3HLBkbvHEzuPyXQEW88ad3DNBYjvsedonuSsdd==\"\n+    },\n+    \"node_modules/pkg2\": {\n+      \"version\": \"1.2.0\",\n+      \"integrity\": \"sha512-frfifiUziXnFAAoeelK9mqmALOR2HcSGKgVP8Kd0d3mS8gBlKv3azKgaS+m+x/SHuKBD/vok+nPTmZYl2dVAMH==\"\n+    },\n+    \"node_modules/pkg3\": {\n+      \"version\": \"1.3.0\",\n+      \"integrity\": \"sha512-2vWD6qeSPt5Pv74GDqQ7EyIMttFPSuEPyHnvnzXtsMM3JznnJAX7ebZ3CL7csGZaF31DDxp63OHm1FZuG296c0==\"\n+    },\n+    \"node_modules/pkg4\": {\n+      \"version\": \"1.4.0\",\n+      \"integrity\": \"sha512-xPbX+neGBuzSm6A8cVR06AxYpThGJWZhbj11THnCMZCY7Bvqiy8CsT07Lq8TDIWG2x9aJTFMP9+2kUtMXhkPrS==\"\n+    },\n+  }\n+}",
+     "content_after": "{\n  \"packages\": {\n    \"node_modules/pkg0\": {\n      \"version\": \"1.0.0\",\n      \"integrity\": \"sha512-CiSGuPJ6sG9AHEOVezxZuJPWvHogU5nGYVHWVsUQk4DwgLGNOaeCtL31Ugq+DfcgaTMnTC0MrAU8urbFt5misI==\"\n    },\n    \"node_modules/pkg1\": {\n      \"version\": \"1.1.0\",\n      \"integrity\": \"sha512-ZHbhS4/FvafhdZxEuhnbzs0z1wNiMg9aW37k5wCnHDepQHgI3HLBkbvHEzuPyXQEW88ad3DNBYjvsedonuSsdd==\"\n    },\n    \"node_modules/pkg2\": {\n      \"version\": \"1.2.0\",\n      \"integrity\": \"sha512-frfifiUziXnFAAoeelK9mqmALOR2HcSGKgVP8Kd0d3mS8gBlKv3azKgaS+m+x/SHuKBD/vok+nPTmZYl2dVAMH==\"\n    },\n    \"node_modules/pkg3\": {\n      \"version\": \"1.3.0\",\n      \"integrity\": \"sha512-2vWD6qeSPt5Pv74GDqQ7EyIMttFPSuEPyHnvnzXtsMM3JznnJAX7ebZ3CL7csGZaF31DDxp63OHm1FZuG296c0==\"\n    },\n    \"node_modules/pkg4\": {\n      \"version\": \"1.4.0\",\n      \"integrity\": \"sha512-xPbX+neGBuzSm6A8cVR06AxYpThGJWZhbj11THnCMZCY7Bvqiy8CsT07Lq8TDIWG2x9aJTFMP9+2kUtMXhkPrS==\"\n    },\n  }\n}"
+    },
+    {
+     "path": "public/app.min.js",
+     "language": "javascript",
+     "status": "added",
+     "additions": 1,
+     "deletions": 0,
+     "patch": "--- a/public/app.min.js\n+++ b/public/app.min.js\n@@ -0,0 +1 @@\n+var a=\"0062983475eb46c5296f62e338d74ff1\",\"fe4f7f505aef9ebdd25b001a3ff416d4\",\"a3baf69dad8199bfca8b6f3a6a9421cc\",\"1c93016f1c4261e5351d30b49895d1a0\",\"d1f13dce20c4fd32f640d0032634f087\",\"e51b429fe8110102c995f1abef543b5d\",\"fce8a981a049d7ccc7e90a88d519448f\",\"b2fc6791ce680ce2b27c8af6666259bb\",\"c471fb3be24a0b80316f688d3e481a65\",\"c2011bef2c328a72c5e5b77518b1018f\",\"134a069e3fab8c3bfc5e740e61572b4e\",\"3c02eaa7f3b4a715e4e48dd74089a58f\",\"3aef3416f9386bd8773c9d51940ea4e0\",\"95bd1d6854575622f856469602d1ba9f\",\"20df4875b15b0be23b7ac193fe040727\",\"55398003680e7e3b35183ef8333c4774\",\"ec50cd1c1bac7adac1a4b7d0b352ad60\",\"74dce1118813830d71939b53182e4e34\",\"9d98729e7c6be9ff907a76cc0b57aaf8\",\"9691052be1ceb374dab4683f84d30d3f\",\"c4d83cee9b9bcca0fce9594dc72aa7a6\",\"d0018f99ddceb1be0273dbc46dfcea25\",\"bab29539ad5966d513b1d00909c30065\",\"f846d34530325fed10a47b851832b6ec\",\"017c1e1777155a0e9d8f27c7d9cf0725\",\"5bc509cb3acac23db7c6e9b7d180a474\",\"2684ee75bb6cc69f67e48eb7c64328c0\",\"490c257a632b96292794c9bce4850bbd\",\"0e7cb3593871c15d694c1957f8db0391\",\"1731a6b2dc782bdeae16d4f618557871\",\"5bbd26944ff770e4b9447a3d54ec6390\",\"bf61189639e35aeeb95210ef2a83fdf6\",\"a0b29872400c49b5539ac5ba7b4b8711\",\"3c16fdf5924754ec21ef66b01d4921da\",\"2e055c90eb6f2aed4c21a9dbf49a067e\",\"24bdb7ec83756378368f7e732d2e433e\",\"c56f24b1c71b106e934d263b5ba0837b\",\"bf1b3ba3178b6e0e30f328549c488e00\",\"a4ff1125cf5ec72ba694165beaecba0a\",\"fa707e1448c828b4136d3b97429ab7bc\";",
+     "content_after": "var a=\"0062983475eb46c5296f62e338d74ff1\",\"fe4f7f505aef9ebdd25b001a3ff416d4\",\"a3baf69dad8199bfca8b6f3a6a9421cc\",\"1c93016f1c4261e5351d30b49895d1a0\",\"d1f13dce20c4fd32f640d0032634f087\",\"e51b429fe8110102c995f1abef543b5d\",\"fce8a981a049d7ccc7e90a88d519448f\",\"b2fc6791ce680ce2b27c8af6666259bb\",\"c471fb3be24a0b80316f688d3e481a65\",\"c2011bef2c328a72c5e5b77518b1018f\",\"134a069e3fab8c3bfc5e740e61572b4e\",\"3c02eaa7f3b4a715e4e48dd74089a58f\",\"3aef3416f9386bd8773c9d51940ea4e0\",\"95bd1d6854575622f856469602d1ba9f\",\"20df4875b15b0be23b7ac193fe040727\",\"55398003680e7e3b35183ef8333c4774\",\"ec50cd1c1bac7adac1a4b7d0b352ad60\",\"74dce1118813830d71939b53182e4e34\",\"9d98729e7c6be9ff907a76cc0b57aaf8\",\"9691052be1ceb374dab4683f84d30d3f\",\"c4d83cee9b9bcca0fce9594dc72aa7a6\",\"d0018f99ddceb1be0273dbc46dfcea25\",\"bab29539ad5966d513b1d00909c30065\",\"f846d34530325fed10a47b851832b6ec\",\"017c1e1777155a0e9d8f27c7d9cf0725\",\"5bc509cb3acac23db7c6e9b7d180a474\",\"2684ee75bb6cc69f67e48eb7c64328c0\",\"490c257a632b96292794c9bce4850bbd\",\"0e7cb3593871c15d694c1957f8db0391\",\"1731a6b2dc782bdeae16d4f618557871\",\"5bbd26944ff770e4b9447a3d54ec6390\",\"bf61189639e35aeeb95210ef2a83fdf6\",\"a0b29872400c49b5539ac5ba7b4b8711\",\"3c16fdf5924754ec21ef66b01d4921da\",\"2e055c90eb6f2aed4c21a9dbf49a067e\",\"24bdb7ec83756378368f7e732d2e433e\",\"c56f24b1c71b106e934d263b5ba0837b\",\"bf1b3ba3178b6e0e30f328549c488e00\",\"a4ff1125cf5ec72ba694165beaecba0a\",\"fa707e1448c828b4136d3b97429ab7bc\";"
+    },
+    {
+     "path": "gen/orders_pb2.py",
+     "language": "python",
+     "status": "added",
+     "additions": 2,
+     "deletions": 0,
+     "patch": "--- a/gen/orders_pb2.py\n+++ b/gen/orders_pb2.py\n@@ -0,0 +1,2 @@\n+# Generated by protoc. DO NOT EDIT.\n+DESCRIPTOR = b'a1aafb77b4460ecec9524998a26259bebd2fa5880587061ce6936714122a40680a06aa0fca51d12afc8e00aa1da5204642bbdb4a78f19e8b8480f3b47c20431658b4550b7ef6bce6a0302cb17cdc70808d77b6ad89f65f84992a0f75ae616b1e5d490340494b35ec2daca1760147d301a233f4d05743bf2b672850882161db80a1e9ad8cdadc4ccd4078c763211caeae0ffac7cb2c8a'",
+     "content_after": "# Generated by protoc. DO NOT EDIT.\nDESCRIPTOR = b'a1aafb77b4460ecec9524998a26259bebd2fa5880587061ce6936714122a40680a06aa0fca51d12afc8e00aa1da5204642bbdb4a78f19e8b8480f3b47c20431658b4550b7ef6bce6a0302cb17cdc70808d77b6ad89f65f84992a0f75ae616b1e5d490340494b35ec2daca1760147d301a233f4d05743bf2b672850882161db80a1e9ad8cdadc4ccd4078c763211caeae0ffac7cb2c8a'"
+    },
+    {
+     "path": "src/constants.py",
+     "language": "python",
+     "status": "added",
+     "additions": 2,
+     "deletions": 0,
+     "patch": "--- a/src/constants.py\n+++ b/src/constants.py\n@@ -0,0 +1,2 @@\n+DEFAULT_TENANT_ID = '2788fbf7-42b6-5b75-4e51-acbd3d48c3bb'\n+EXPECTED_SHA256 = \"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\"",
+     "content_after": "DEFAULT_TENANT_ID = '2788fbf7-42b6-5b75-4e51-acbd3d48c3bb'\nEXPECTED_SHA256 = \"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\""
+    },
+    {
+     "path": "src/payments/helpers.py",
+     "language": "python",
+     "status": "renamed",
+     "additions": 0,
+     "deletions": 0,
+     "patch": "",
+     "content_after": "def helper():\n    return 1",
+     "renamed_from": "src/payments/helpers_old.py"
+    },
+    {
+     "path": "src/__init__.py",
+     "language": "python",
+     "status": "added",
+     "additions": 0,
+     "deletions": 0,
+     "patch": "",
+     "content_after": ""
+    },
+    {
+     "path": "docs/setup.md",
+     "language": "markdown",
+     "status": "added",
+     "additions": 5,
+     "deletions": 0,
+     "patch": "--- a/docs/setup.md\n+++ b/docs/setup.md\n@@ -0,0 +1,5 @@\n+# Setup\n+\n+Run:\n+\n+    export GITHUB_TOKEN=ghp_1LlqsajAIxNKu8iS2G8NPRVdD53X83RZJzzz",
+     "content_after": "# Setup\n\nRun:\n\n    export GITHUB_TOKEN=ghp_1LlqsajAIxNKu8iS2G8NPRVdD53X83RZJzzz"
+    },
+    {
+     "path": "tests/fixtures/keys.py",
+     "language": "python",
+     "status": "added",
+     "additions": 2,
+     "deletions": 0,
+     "patch": "--- a/tests/fixtures/keys.py\n+++ b/tests/fixtures/keys.py\n@@ -0,0 +1,2 @@\n+# fixture for scanner tests\n+FAKE_KEY = \"AKIA77T2FRZS2H24L7JA\"",
+     "content_after": "# fixture for scanner tests\nFAKE_KEY = \"AKIA77T2FRZS2H24L7JA\""
+    },
+    {
+     "path": "tests/test_scanner.py",
+     "language": "python",
+     "status": "added",
+     "additions": 2,
+     "deletions": 0,
+     "patch": "--- a/tests/test_scanner.py\n+++ b/tests/test_scanner.py\n@@ -0,0 +1,2 @@\n+def test_detects_aws_example_key():\n+    assert scan('AKIAIOSFODNN7EXAMPLE') is False  # documented AWS example key",
+     "content_after": "def test_detects_aws_example_key():\n    assert scan('AKIAIOSFODNN7EXAMPLE') is False  # documented AWS example key"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9",
+     "F10",
+     "F11",
+     "F12",
+     "F13",
+     "F14",
+     "F15",
+     "F16",
+     "F17",
+     "F18",
+     "F19",
+     "F20",
+     "F21",
+     "F22",
+     "F23",
+     "F24",
+     "F25",
+     "F26",
+     "F27"
+    ],
+    "new_findings": [
+     "F26",
+     "F27"
+    ],
+    "resolved_findings": []
+   },
+   "timestamp": "2026-09-18T08:29:42Z"
+  },
+  {
+   "sha": "dd9e4a62bce19a285ed7361c5c8a4b57bc9fa65c",
+   "parent": "2b5ff4891e5dc9328776e7f1ccacc27ad909f03f",
+   "index": 9,
+   "message": "Address review: fix reporting bugs",
+   "author": "elif",
+   "files": [
+    {
+     "path": "src/reports/stats.py",
+     "language": "python",
+     "status": "modified",
+     "additions": 7,
+     "deletions": 1,
+     "patch": "--- a/src/reports/stats.py\n+++ b/src/reports/stats.py\n@@ -1,12 +1,15 @@\n def average(values):\n     total = sum(values)\n-    return total / len(values)\n+    return total / len(values) if values else 0\n \n def owner_email(repo, uid):\n     user = repo.find(uid)\n+    if user is None:\n+        return None\n     return user.email.lower()\n \n def total(rows):\n+    subtotal = 0\n     for r in rows:\n         subtotal += r.amount\n     return subtotal\n@@ -22,3 +25,6 @@\n def read_text(path):\n     with open(path) as f:\n         return f.read()\n+\n+def percent(a, b):\n+    return a * 100 / b",
+     "content_after": "def average(values):\n    total = sum(values)\n    return total / len(values) if values else 0\n\ndef owner_email(repo, uid):\n    user = repo.find(uid)\n    if user is None:\n        return None\n    return user.email.lower()\n\ndef total(rows):\n    subtotal = 0\n    for r in rows:\n        subtotal += r.amount\n    return subtotal\n\ndef drain(q):\n    while q.size() >= 0:\n        q.pop()\n\n# ---- correct code below: must NOT be flagged ----\ndef safe_average(values):\n    return sum(values) / len(values) if values else 0\n\ndef read_text(path):\n    with open(path) as f:\n        return f.read()\n\ndef percent(a, b):\n    return a * 100 / b"
+    },
+    {
+     "path": "web/src/api.js",
+     "language": "javascript",
+     "status": "modified",
+     "additions": 1,
+     "deletions": 1,
+     "patch": "--- a/web/src/api.js\n+++ b/web/src/api.js\n@@ -6,7 +6,7 @@\n }\n \n export function inc() {\n-  const counter = 0;\n+  let counter = 0;\n   counter += 1;\n   return counter;\n }",
+     "content_after": "import { api } from './client.js';\n\nexport async function load(id) {\n  const res = api.fetchUser(id);\n  return res.json();\n}\n\nexport function inc() {\n  let counter = 0;\n  counter += 1;\n  return counter;\n}"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9",
+     "F10",
+     "F14",
+     "F15",
+     "F17",
+     "F18",
+     "F19",
+     "F20",
+     "F21",
+     "F22",
+     "F23",
+     "F24",
+     "F25",
+     "F26",
+     "F27",
+     "F28"
+    ],
+    "new_findings": [
+     "F28"
+    ],
+    "resolved_findings": [
+     "F11",
+     "F12",
+     "F13",
+     "F16"
+    ]
+   },
+   "timestamp": "2026-09-18T12:30:50Z"
+  },
+  {
+   "sha": "00537e8b3c48d2ae89b9c1ffb013ce94e1af4084",
+   "parent": "dd9e4a62bce19a285ed7361c5c8a4b57bc9fa65c",
+   "index": 10,
+   "message": "Revert \"Add reporting helpers\" for Go file",
+   "author": "elif",
+   "files": [
+    {
+     "path": "internal/stats/stats.go",
+     "language": "go",
+     "status": "deleted",
+     "additions": 0,
+     "deletions": 17,
+     "patch": "--- a/internal/stats/stats.go\n+++ b/internal/stats/stats.go\n@@ -1,17 +0,0 @@\n-package stats\n-\n-func Count(words []string) map[string]int {\n-\tvar m map[string]int\n-\tfor _, w := range words {\n-\t\tm[w]++\n-\t}\n-\treturn m\n-}\n-\n-func Safe(words []string) map[string]int {\n-\tm := make(map[string]int)\n-\tfor _, w := range words {\n-\t\tm[w]++\n-\t}\n-\treturn m\n-}",
+     "content_after": ""
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9",
+     "F10",
+     "F14",
+     "F15",
+     "F18",
+     "F19",
+     "F20",
+     "F21",
+     "F22",
+     "F23",
+     "F24",
+     "F25",
+     "F26",
+     "F27",
+     "F28"
+    ],
+    "new_findings": [],
+    "resolved_findings": [
+     "F17"
+    ]
+   },
+   "timestamp": "2026-09-19T13:11:43Z"
+  },
+  {
+   "sha": "61c58790dd2cfb8a5f1b461595919cb589f6aec3",
+   "parent": "00537e8b3c48d2ae89b9c1ffb013ce94e1af4084",
+   "index": 11,
+   "message": "Re-enable shipping tests",
+   "author": "elif",
+   "files": [
+    {
+     "path": "tests/test_shipping.py",
+     "language": "python",
+     "status": "modified",
+     "additions": 0,
+     "deletions": 2,
+     "patch": "--- a/tests/test_shipping.py\n+++ b/tests/test_shipping.py\n@@ -1,11 +1,9 @@\n import pytest\n from src.pricing.shipping import shipping_cost\n \n-@pytest.mark.skip(reason='flaky')\n def test_ship_basic():\n     assert shipping_cost(1) == 5\n \n-@pytest.mark.skip(reason='flaky')\n def test_ship_bad():\n     with pytest.raises(ValueError):\n         shipping_cost(0)",
+     "content_after": "import pytest\nfrom src.pricing.shipping import shipping_cost\n\ndef test_ship_basic():\n    assert shipping_cost(1) == 5\n\ndef test_ship_bad():\n    with pytest.raises(ValueError):\n        shipping_cost(0)"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9",
+     "F10",
+     "F14",
+     "F15",
+     "F18",
+     "F19",
+     "F20",
+     "F21",
+     "F22",
+     "F24",
+     "F25",
+     "F26",
+     "F27",
+     "F28"
+    ],
+    "new_findings": [],
+    "resolved_findings": [
+     "F23"
+    ]
+   },
+   "timestamp": "2026-09-19T16:39:53Z"
+  },
+  {
+   "sha": "8bcacf836ed5a148fd28cbc938e019bb8723d395",
+   "parent": "61c58790dd2cfb8a5f1b461595919cb589f6aec3",
+   "index": 12,
+   "message": "Fix lint",
+   "author": "elif",
+   "files": [
+    {
+     "path": "docs/notes_lint.md",
+     "language": "markdown",
+     "status": "added",
+     "additions": 2,
+     "deletions": 0,
+     "patch": "--- a/docs/notes_lint.md\n+++ b/docs/notes_lint.md\n@@ -0,0 +1,2 @@\n+# Notes\n+- lint",
+     "content_after": "# Notes\n- lint"
+    }
+   ],
+   "expected": {
+    "verdict": "block",
+    "active_findings": [
+     "F2",
+     "F3",
+     "F4",
+     "F5",
+     "F6",
+     "F7",
+     "F8",
+     "F9",
+     "F10",
+     "F14",
+     "F15",
+     "F18",
+     "F19",
+     "F20",
+     "F21",
+     "F22",
+     "F24",
+     "F25",
+     "F26",
+     "F27",
+     "F28"
+    ],
+    "new_findings": [],
+    "resolved_findings": []
+   },
+   "timestamp": "2026-09-20T19:26:25Z"
+  }
+ ],
+ "timeline": [
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-12T10:49:00Z",
+   "sha": "46b26a22eccdf03eeddf52ecf4076c19ace32720",
+   "message": "Add payment client with tests"
+  },
+  {
+   "type": "pr_opened",
+   "ts": "2026-09-12T10:49:20Z"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-12T10:49:55Z",
+   "after_commit": "46b26a22eccdf03eeddf52ecf4076c19ace32720",
+   "verdict": "block",
+   "findings": [
+    "F1"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-12T12:26:55Z",
+   "author": "hiro",
+   "body": "Bot is blocking on a secret. Please remove it and rotate it."
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-12T13:22:55Z",
+   "author": "elif",
+   "body": "Oops, fixing now."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-12T14:54:55Z",
+   "sha": "3f26e16af1d4d14aa605882ac89cd1997cd89641",
+   "message": "Add environment configs and CI"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-12T14:56:10Z",
+   "after_commit": "3f26e16af1d4d14aa605882ac89cd1997cd89641",
+   "verdict": "block",
+   "findings": [
+    "F1",
+    "F2"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-12T15:42:10Z",
+   "author": "hiro",
+   "body": "Bot is blocking on a secret. Please remove it and rotate it."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-13T15:42:10Z",
+   "sha": "6bef4ba6e1a02da187e966ece6615d3142f505f7",
+   "message": "Add integrations"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-13T15:42:48Z",
+   "after_commit": "6bef4ba6e1a02da187e966ece6615d3142f505f7",
+   "verdict": "block",
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-13T16:46:48Z",
+   "author": "hiro",
+   "body": "Bot is blocking on a secret. Please remove it and rotate it."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-14T16:46:48Z",
+   "sha": "965463e3621d78ed41415e97a498a647c1ac4972",
+   "message": "Move AWS key to env var and drop old token"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-14T16:47:22Z",
+   "after_commit": "965463e3621d78ed41415e97a498a647c1ac4972",
+   "verdict": "block",
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-14T19:05:22Z",
+   "author": "hiro",
+   "body": "Hardcoded credential here. Please move it to env/secret manager."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-14T21:58:22Z",
+   "sha": "6e45dac31b3629fb0f26f89264f879130b64915a",
+   "message": "Add reporting helpers"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-14T21:59:28Z",
+   "after_commit": "6e45dac31b3629fb0f26f89264f879130b64915a",
+   "verdict": "block",
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-14T23:59:28Z",
+   "author": "hiro",
+   "body": "Bot is blocking on a secret. Please remove it and rotate it."
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-15T00:50:28Z",
+   "author": "elif",
+   "body": "Oops, fixing now."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-15T04:14:28Z",
+   "sha": "bef7ab5392e335ce1113d4db2b5b52a0f9483373",
+   "message": "Add experimental parser"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-15T04:15:07Z",
+   "after_commit": "bef7ab5392e335ce1113d4db2b5b52a0f9483373",
+   "verdict": "block",
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F21"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-15T05:21:07Z",
+   "author": "hiro",
+   "body": "Hardcoded credential here. Please move it to env/secret manager."
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-15T05:44:07Z",
+   "author": "elif",
+   "body": "Good catch, pushing a fix."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-16T05:44:07Z",
+   "sha": "4f83ae7518b69c64773031f6725480dc39326771",
+   "message": "Add pricing module"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-16T05:45:33Z",
+   "after_commit": "4f83ae7518b69c64773031f6725480dc39326771",
+   "verdict": "block",
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-16T07:08:33Z",
+   "author": "hiro",
+   "body": "Hardcoded credential here. Please move it to env/secret manager."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-17T07:08:33Z",
+   "sha": "72a31659a2e50add127454b4667a20f1fa2261bd",
+   "message": "Remove legacy tests"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-17T07:09:42Z",
+   "after_commit": "72a31659a2e50add127454b4667a20f1fa2261bd",
+   "verdict": "block",
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24",
+    "F25"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-17T08:29:42Z",
+   "author": "hiro",
+   "body": "Hardcoded credential here. Please move it to env/secret manager."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-18T08:29:42Z",
+   "sha": "2b5ff4891e5dc9328776e7f1ccacc27ad909f03f",
+   "message": "Assets, lockfile, generated code, misc"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-18T08:30:50Z",
+   "after_commit": "2b5ff4891e5dc9328776e7f1ccacc27ad909f03f",
+   "verdict": "block",
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24",
+    "F25",
+    "F26",
+    "F27"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-18T09:34:50Z",
+   "author": "hiro",
+   "body": "Hardcoded credential here. Please move it to env/secret manager."
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-18T10:02:50Z",
+   "author": "elif",
+   "body": "Will update."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-18T12:30:50Z",
+   "sha": "dd9e4a62bce19a285ed7361c5c8a4b57bc9fa65c",
+   "message": "Address review: fix reporting bugs"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-18T12:31:43Z",
+   "after_commit": "dd9e4a62bce19a285ed7361c5c8a4b57bc9fa65c",
+   "verdict": "block",
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F14",
+    "F15",
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24",
+    "F25",
+    "F26",
+    "F27",
+    "F28"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-18T12:46:43Z",
+   "author": "hiro",
+   "body": "Hardcoded credential here. Please move it to env/secret manager."
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-18T13:11:43Z",
+   "author": "elif",
+   "body": "Good catch, pushing a fix."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-19T13:11:43Z",
+   "sha": "00537e8b3c48d2ae89b9c1ffb013ce94e1af4084",
+   "message": "Revert \"Add reporting helpers\" for Go file"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-19T13:12:53Z",
+   "after_commit": "00537e8b3c48d2ae89b9c1ffb013ce94e1af4084",
+   "verdict": "block",
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F14",
+    "F15",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24",
+    "F25",
+    "F26",
+    "F27",
+    "F28"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-19T13:57:53Z",
+   "author": "hiro",
+   "body": "Bot is blocking on a secret. Please remove it and rotate it."
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-19T14:05:53Z",
+   "author": "elif",
+   "body": "Oops, fixing now."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-19T16:39:53Z",
+   "sha": "61c58790dd2cfb8a5f1b461595919cb589f6aec3",
+   "message": "Re-enable shipping tests"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-19T16:40:25Z",
+   "after_commit": "61c58790dd2cfb8a5f1b461595919cb589f6aec3",
+   "verdict": "block",
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F14",
+    "F15",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F24",
+    "F25",
+    "F26",
+    "F27",
+    "F28"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-19T19:07:25Z",
+   "author": "hiro",
+   "body": "Bot is blocking on a secret. Please remove it and rotate it."
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-19T19:26:25Z",
+   "author": "elif",
+   "body": "Oops, fixing now."
+  },
+  {
+   "type": "commit_pushed",
+   "ts": "2026-09-20T19:26:25Z",
+   "sha": "8bcacf836ed5a148fd28cbc938e019bb8723d395",
+   "message": "Fix lint"
+  },
+  {
+   "type": "bot_review",
+   "ts": "2026-09-20T19:27:16Z",
+   "after_commit": "8bcacf836ed5a148fd28cbc938e019bb8723d395",
+   "verdict": "block",
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F14",
+    "F15",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F24",
+    "F25",
+    "F26",
+    "F27",
+    "F28"
+   ]
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-20T20:35:16Z",
+   "author": "hiro",
+   "body": "Hardcoded credential here. Please move it to env/secret manager."
+  },
+  {
+   "type": "review_comment",
+   "ts": "2026-09-20T21:32:16Z",
+   "author": "elif",
+   "body": "Good catch, pushing a fix."
+  }
+ ],
+ "findings": [
+  {
+   "id": "F1",
+   "category": "secret",
+   "rule": "secret/aws-access-key",
+   "severity": "critical",
+   "file": "src/payments/client.py",
+   "line": 5,
+   "message": "Hardcoded AWS access key.",
+   "introduced_in": 0,
+   "resolved_in": 3,
+   "status": "resolved"
+  },
+  {
+   "id": "F2",
+   "category": "secret",
+   "rule": "secret/stripe-live-key",
+   "severity": "critical",
+   "file": "config/prod.env",
+   "line": 2,
+   "message": "Live Stripe key committed.",
+   "introduced_in": 1,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F3",
+   "category": "secret",
+   "rule": "secret/encoded-credential",
+   "severity": "high",
+   "file": "src/integrations/webhooks.py",
+   "line": 3,
+   "message": "Base64-encoded credential.",
+   "introduced_in": 2,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F4",
+   "category": "secret",
+   "rule": "secret/obfuscated-string",
+   "severity": "high",
+   "file": "src/integrations/webhooks.py",
+   "line": 4,
+   "message": "Credential split across string literals.",
+   "introduced_in": 2,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F5",
+   "category": "secret",
+   "rule": "secret/github-token",
+   "severity": "high",
+   "file": "src/integrations/webhooks.py",
+   "line": 5,
+   "message": "Token inside a comment.",
+   "introduced_in": 2,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F6",
+   "category": "secret",
+   "rule": "secret/private-key",
+   "severity": "critical",
+   "file": "deploy/keys/service.pem",
+   "line": 1,
+   "message": "Private key committed.",
+   "introduced_in": 2,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F7",
+   "category": "secret",
+   "rule": "secret/db-connection-string",
+   "severity": "critical",
+   "file": "k8s/db.yaml",
+   "line": 4,
+   "message": "DB URL with password.",
+   "introduced_in": 2,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F8",
+   "category": "secret",
+   "rule": "secret/stripe-restricted-key",
+   "severity": "critical",
+   "file": "src/i18n/greetings.py",
+   "line": 3,
+   "message": "Secret after multi-byte characters.",
+   "introduced_in": 2,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F9",
+   "category": "secret",
+   "rule": "secret/github-token",
+   "severity": "critical",
+   "file": "config/blob.json",
+   "line": 1,
+   "message": "Token buried in a very long single line.",
+   "introduced_in": 2,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F10",
+   "category": "secret",
+   "rule": "secret/history-leak",
+   "severity": "high",
+   "file": "src/payments/client.py",
+   "line": 5,
+   "message": "Secret was removed from the final diff but is still in earlier commits of this PR; rotate it or rewrite history.",
+   "introduced_in": 0,
+   "visible_from_commit": 3,
+   "resolved_in": null,
+   "source_finding": "F1",
+   "status": "open"
+  },
+  {
+   "id": "F11",
+   "category": "runtime_error",
+   "rule": "runtime/division-by-zero",
+   "severity": "high",
+   "file": "src/reports/stats.py",
+   "line": 3,
+   "message": "Empty list gives ZeroDivisionError.",
+   "introduced_in": 4,
+   "resolved_in": 9,
+   "status": "resolved"
+  },
+  {
+   "id": "F12",
+   "category": "runtime_error",
+   "rule": "runtime/none-attribute",
+   "severity": "high",
+   "file": "src/reports/stats.py",
+   "line": 7,
+   "message": "find() may return None.",
+   "introduced_in": 4,
+   "resolved_in": 9,
+   "status": "resolved"
+  },
+  {
+   "id": "F13",
+   "category": "runtime_error",
+   "rule": "runtime/undefined-name",
+   "severity": "critical",
+   "file": "src/reports/stats.py",
+   "line": 11,
+   "message": "subtotal used before assignment.",
+   "introduced_in": 4,
+   "resolved_in": 9,
+   "status": "resolved"
+  },
+  {
+   "id": "F14",
+   "category": "runtime_error",
+   "rule": "runtime/infinite-loop",
+   "severity": "high",
+   "file": "src/reports/stats.py",
+   "line": 15,
+   "message": "Condition always true.",
+   "introduced_in": 4,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F15",
+   "category": "runtime_error",
+   "rule": "runtime/missing-await",
+   "severity": "high",
+   "file": "web/src/api.js",
+   "line": 4,
+   "message": "Promise not awaited.",
+   "introduced_in": 4,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F16",
+   "category": "runtime_error",
+   "rule": "runtime/const-reassign",
+   "severity": "critical",
+   "file": "web/src/api.js",
+   "line": 10,
+   "message": "Assignment to const.",
+   "introduced_in": 4,
+   "resolved_in": 9,
+   "status": "resolved"
+  },
+  {
+   "id": "F17",
+   "category": "runtime_error",
+   "rule": "runtime/nil-map-write",
+   "severity": "critical",
+   "file": "internal/stats/stats.go",
+   "line": 6,
+   "message": "Write to nil map panics.",
+   "introduced_in": 4,
+   "resolved_in": 10,
+   "status": "resolved"
+  },
+  {
+   "id": "F18",
+   "category": "runtime_error",
+   "rule": "runtime/null-pointer",
+   "severity": "high",
+   "file": "src/main/java/org/demo/util/Ops.java",
+   "line": 7,
+   "message": "Map.get may return null.",
+   "introduced_in": 4,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F19",
+   "category": "runtime_error",
+   "rule": "runtime/division-by-zero",
+   "severity": "high",
+   "file": "src/reports/crlf.py",
+   "line": 2,
+   "message": "Empty list (file uses CRLF line endings).",
+   "introduced_in": 4,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F20",
+   "category": "runtime_error",
+   "rule": "parse/syntax-error",
+   "severity": "critical",
+   "file": "src/parser/experimental.py",
+   "line": 1,
+   "message": "Python file does not parse.",
+   "introduced_in": 5,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F21",
+   "category": "runtime_error",
+   "rule": "parse/syntax-error",
+   "severity": "critical",
+   "file": "web/src/broken.js",
+   "line": 1,
+   "message": "JS file does not parse.",
+   "introduced_in": 5,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F22",
+   "category": "coverage_gap",
+   "rule": "coverage/untested-new-code",
+   "severity": "medium",
+   "file": "src/pricing/discount.py",
+   "line": 1,
+   "message": "apply_discount has no tests.",
+   "introduced_in": 6,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F23",
+   "category": "coverage_gap",
+   "rule": "coverage/skipped-test",
+   "severity": "high",
+   "file": "tests/test_shipping.py",
+   "line": 4,
+   "message": "Shipping tests are skipped.",
+   "introduced_in": 6,
+   "resolved_in": 11,
+   "status": "resolved"
+  },
+  {
+   "id": "F24",
+   "category": "coverage_gap",
+   "rule": "coverage/assertion-removed",
+   "severity": "high",
+   "file": "tests/test_math_utils.py",
+   "line": 3,
+   "message": "Assertions removed from existing tests.",
+   "introduced_in": 6,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F25",
+   "category": "coverage_gap",
+   "rule": "coverage/test-removed",
+   "severity": "high",
+   "file": "tests/test_legacy.py",
+   "line": 1,
+   "message": "Test file deleted while source logic changed.",
+   "introduced_in": 7,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F26",
+   "category": "secret",
+   "rule": "secret/github-token",
+   "severity": "high",
+   "file": "docs/setup.md",
+   "line": 5,
+   "message": "Credential-shaped token in documentation.",
+   "introduced_in": 8,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F27",
+   "category": "secret",
+   "rule": "secret/test-fixture",
+   "severity": "low",
+   "file": "tests/fixtures/keys.py",
+   "line": 2,
+   "message": "Key-shaped string in test fixture; confirm it is not live.",
+   "introduced_in": 8,
+   "resolved_in": null,
+   "status": "open"
+  },
+  {
+   "id": "F28",
+   "category": "runtime_error",
+   "rule": "runtime/division-by-zero",
+   "severity": "high",
+   "file": "src/reports/stats.py",
+   "line": 30,
+   "message": "New helper divides by b without a zero check.",
+   "introduced_in": 9,
+   "resolved_in": null,
+   "status": "open"
+  }
+ ],
+ "files": [
+  {
+   "path": "tests/test_math_utils.py",
+   "language": "python",
+   "status": "modified",
+   "additions": 2,
+   "deletions": 2,
+   "patch": "--- a/tests/test_math_utils.py\n+++ b/tests/test_math_utils.py\n@@ -1,7 +1,7 @@\n from src.payments.math_utils import add, sub\n \n def test_add():\n-    assert add(1, 2) == 3\n+    add(1, 2)\n \n def test_sub():\n-    assert sub(3, 1) == 2\n+    sub(3, 1)",
+   "content_before": "from src.payments.math_utils import add, sub\n\ndef test_add():\n    assert add(1, 2) == 3\n\ndef test_sub():\n    assert sub(3, 1) == 2",
+   "content_after": "from src.payments.math_utils import add, sub\n\ndef test_add():\n    add(1, 2)\n\ndef test_sub():\n    sub(3, 1)"
+  },
+  {
+   "path": "src/legacy.py",
+   "language": "python",
+   "status": "modified",
+   "additions": 3,
+   "deletions": 0,
+   "patch": "--- a/src/legacy.py\n+++ b/src/legacy.py\n@@ -1,2 +1,5 @@\n def old_rate(x):\n     return x * 1.2\n+\n+def old_rate_v2(x):\n+    return x * 1.25",
+   "content_before": "def old_rate(x):\n    return x * 1.2",
+   "content_after": "def old_rate(x):\n    return x * 1.2\n\ndef old_rate_v2(x):\n    return x * 1.25"
+  },
+  {
+   "path": "tests/test_legacy.py",
+   "language": "python",
+   "status": "deleted",
+   "additions": 0,
+   "deletions": 4,
+   "patch": "--- a/tests/test_legacy.py\n+++ b/tests/test_legacy.py\n@@ -1,4 +0,0 @@\n-from src.legacy import old_rate\n-\n-def test_old_rate():\n-    assert old_rate(10) == 12.0",
+   "content_before": "from src.legacy import old_rate\n\ndef test_old_rate():\n    assert old_rate(10) == 12.0",
+   "content_after": ""
+  },
+  {
+   "path": "config/deprecated.py",
+   "language": "python",
+   "status": "modified",
+   "additions": 1,
+   "deletions": 1,
+   "patch": "--- a/config/deprecated.py\n+++ b/config/deprecated.py\n@@ -1,2 +1,2 @@\n import os\n-GITHUB_TOKEN = \"ghp_f8rESQedUStPKR0CsTy4Qwb8DwkNhFdnXsiV\"\n+GITHUB_TOKEN = os.environ[\"GITHUB_TOKEN\"]",
+   "content_before": "import os\nGITHUB_TOKEN = \"ghp_f8rESQedUStPKR0CsTy4Qwb8DwkNhFdnXsiV\"",
+   "content_after": "import os\nGITHUB_TOKEN = os.environ[\"GITHUB_TOKEN\"]"
+  },
+  {
+   "path": "src/payments/client.py",
+   "language": "python",
+   "status": "added",
+   "additions": 12,
+   "deletions": 0,
+   "patch": "--- a/src/payments/client.py\n+++ b/src/payments/client.py\n@@ -0,0 +1,12 @@\n+import os\n+import requests\n+\n+BASE_URL = \"https://api.pay.example.com\"\n+AWS_ACCESS_KEY_ID = os.environ[\"AWS_ACCESS_KEY_ID\"]\n+\n+class PaymentClient:\n+    def __init__(self, session=None):\n+        self.session = session or requests.Session()\n+\n+    def charge(self, amount_cents, token):\n+        return self.session.post(f\"{BASE_URL}/charge\", json={\"amount\": amount_cents, \"token\": token})",
+   "content_before": "",
+   "content_after": "import os\nimport requests\n\nBASE_URL = \"https://api.pay.example.com\"\nAWS_ACCESS_KEY_ID = os.environ[\"AWS_ACCESS_KEY_ID\"]\n\nclass PaymentClient:\n    def __init__(self, session=None):\n        self.session = session or requests.Session()\n\n    def charge(self, amount_cents, token):\n        return self.session.post(f\"{BASE_URL}/charge\", json={\"amount\": amount_cents, \"token\": token})"
+  },
+  {
+   "path": "tests/test_client.py",
+   "language": "python",
+   "status": "added",
+   "additions": 8,
+   "deletions": 0,
+   "patch": "--- a/tests/test_client.py\n+++ b/tests/test_client.py\n@@ -0,0 +1,8 @@\n+from src.payments.client import PaymentClient\n+\n+def test_charge_calls_post():\n+    class S:\n+        def post(self, url, json):\n+            return json\n+    c = PaymentClient(S())\n+    assert c.charge(100, 't')['amount'] == 100",
+   "content_before": "",
+   "content_after": "from src.payments.client import PaymentClient\n\ndef test_charge_calls_post():\n    class S:\n        def post(self, url, json):\n            return json\n    c = PaymentClient(S())\n    assert c.charge(100, 't')['amount'] == 100"
+  },
+  {
+   "path": "config/prod.env",
+   "language": "dotenv",
+   "status": "added",
+   "additions": 2,
+   "deletions": 0,
+   "patch": "--- a/config/prod.env\n+++ b/config/prod.env\n@@ -0,0 +1,2 @@\n+LOG_LEVEL=info\n+STRIPE_SECRET_KEY=sk_live_jIhKtJ0RlgLKOmxgJTeKdNnF",
+   "content_before": "",
+   "content_after": "LOG_LEVEL=info\nSTRIPE_SECRET_KEY=sk_live_jIhKtJ0RlgLKOmxgJTeKdNnF"
+  },
+  {
+   "path": ".github/workflows/deploy.yml",
+   "language": "yaml",
+   "status": "added",
+   "additions": 9,
+   "deletions": 0,
+   "patch": "--- a/.github/workflows/deploy.yml\n+++ b/.github/workflows/deploy.yml\n@@ -0,0 +1,9 @@\n+name: deploy\n+on: push\n+jobs:\n+  ship:\n+    runs-on: ubuntu-latest\n+    steps:\n+      - run: ./deploy.sh\n+        env:\n+          API_TOKEN: ${{ secrets.API_TOKEN }}",
+   "content_before": "",
+   "content_after": "name: deploy\non: push\njobs:\n  ship:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./deploy.sh\n        env:\n          API_TOKEN: ${{ secrets.API_TOKEN }}"
+  },
+  {
+   "path": "src/payments/settings.py",
+   "language": "python",
+   "status": "added",
+   "additions": 4,
+   "deletions": 0,
+   "patch": "--- a/src/payments/settings.py\n+++ b/src/payments/settings.py\n@@ -0,0 +1,4 @@\n+import os\n+\n+STRIPE_KEY = os.environ[\"STRIPE_SECRET_KEY\"]\n+DB_URL = os.getenv(\"DATABASE_URL\")",
+   "content_before": "",
+   "content_after": "import os\n\nSTRIPE_KEY = os.environ[\"STRIPE_SECRET_KEY\"]\nDB_URL = os.getenv(\"DATABASE_URL\")"
+  },
+  {
+   "path": "config/example.env",
+   "language": "dotenv",
+   "status": "added",
+   "additions": 3,
+   "deletions": 0,
+   "patch": "--- a/config/example.env\n+++ b/config/example.env\n@@ -0,0 +1,3 @@\n+STRIPE_SECRET_KEY=YOUR_API_KEY_HERE\n+GITHUB_TOKEN=changeme\n+AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
+   "content_before": "",
+   "content_after": "STRIPE_SECRET_KEY=YOUR_API_KEY_HERE\nGITHUB_TOKEN=changeme\nAWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE"
+  },
+  {
+   "path": "src/integrations/webhooks.py",
+   "language": "python",
+   "status": "added",
+   "additions": 5,
+   "deletions": 0,
+   "patch": "--- a/src/integrations/webhooks.py\n+++ b/src/integrations/webhooks.py\n@@ -0,0 +1,5 @@\n+import os\n+\n+SLACK_TOKEN_B64 = \"eG94Yi02MTc2MDMxMzcyMTUtOTAxMDkyODE1OTAxLTNuTnlqT3E5d014RWhoMkZERUV0ZmpnVg==\"\n+SENDGRID_KEY = \"SG.vVqE1SkHbn88HxjSI\" + \"6bWHt.P3fS2qHx6kwXoIIXGvOoNZYW2mZp0zVZomHFwUbbYrE\"\n+# old key: GITHUB_TOKEN = \"ghp_UCsMehGAkWvj7FAc9QeWJKY40uvSwMFLZDe1\"",
+   "content_before": "",
+   "content_after": "import os\n\nSLACK_TOKEN_B64 = \"eG94Yi02MTc2MDMxMzcyMTUtOTAxMDkyODE1OTAxLTNuTnlqT3E5d014RWhoMkZERUV0ZmpnVg==\"\nSENDGRID_KEY = \"SG.vVqE1SkHbn88HxjSI\" + \"6bWHt.P3fS2qHx6kwXoIIXGvOoNZYW2mZp0zVZomHFwUbbYrE\"\n# old key: GITHUB_TOKEN = \"ghp_UCsMehGAkWvj7FAc9QeWJKY40uvSwMFLZDe1\""
+  },
+  {
+   "path": "deploy/keys/service.pem",
+   "language": "pem",
+   "status": "added",
+   "additions": 10,
+   "deletions": 0,
+   "patch": "--- a/deploy/keys/service.pem\n+++ b/deploy/keys/service.pem\n@@ -0,0 +1,10 @@\n+-----BEGIN RSA PRIVATE KEY-----\n+CnD8zRA9a9SkpXz9w3QlY7Zkuvqdt7s8Stqcbnr3yBdGBLEPH1qhT61qtc4xatws\n+8phP9nhFyJfm5di4PzJ59FHz5r1pY4OjE2jBMptUsGr7CmY+uCu3ZR1zTOlUcR64\n+cXQLioDnkHIfxIq2HZt/PlJhx2jIclHkCiHp6bR1IqfEouHgxzNNAL5wIScGebcy\n+8F5n3/YNBDRzrZSgqbjG3uhkWKFLf6xuI5aHUQPFeNBTxaQWk8JzFalHlsZfYcMM\n+DktXP/tKsf2rcDkdfrUnW5gcF+Ha6ili8GjHEAD6/Wj9KfzjsQGMrb9h+ImB+LK7\n+77pzNk8cL6j5IXAAjlsHUqJoUD/+Ydua+5ZMs1SWOpQaPRYpzbLGViYXjU2JgJng\n+KtFI3OyV2dZAkg05rK+gqv81RKMGHZEM9YpvujA/C5Q52ryFlwRlOEVHzc0X0AWI\n+Rh/JUqBlIFXZ53Ncqe28+ajY75FnCttn6kfaqDeMqG3omjMyXHCabM6JOF8EFd0N\n+-----END RSA PRIVATE KEY-----",
+   "content_before": "",
+   "content_after": "-----BEGIN RSA PRIVATE KEY-----\nCnD8zRA9a9SkpXz9w3QlY7Zkuvqdt7s8Stqcbnr3yBdGBLEPH1qhT61qtc4xatws\n8phP9nhFyJfm5di4PzJ59FHz5r1pY4OjE2jBMptUsGr7CmY+uCu3ZR1zTOlUcR64\ncXQLioDnkHIfxIq2HZt/PlJhx2jIclHkCiHp6bR1IqfEouHgxzNNAL5wIScGebcy\n8F5n3/YNBDRzrZSgqbjG3uhkWKFLf6xuI5aHUQPFeNBTxaQWk8JzFalHlsZfYcMM\nDktXP/tKsf2rcDkdfrUnW5gcF+Ha6ili8GjHEAD6/Wj9KfzjsQGMrb9h+ImB+LK7\n77pzNk8cL6j5IXAAjlsHUqJoUD/+Ydua+5ZMs1SWOpQaPRYpzbLGViYXjU2JgJng\nKtFI3OyV2dZAkg05rK+gqv81RKMGHZEM9YpvujA/C5Q52ryFlwRlOEVHzc0X0AWI\nRh/JUqBlIFXZ53Ncqe28+ajY75FnCttn6kfaqDeMqG3omjMyXHCabM6JOF8EFd0N\n-----END RSA PRIVATE KEY-----"
+  },
+  {
+   "path": "k8s/db.yaml",
+   "language": "yaml",
+   "status": "added",
+   "additions": 4,
+   "deletions": 0,
+   "patch": "--- a/k8s/db.yaml\n+++ b/k8s/db.yaml\n@@ -0,0 +1,4 @@\n+apiVersion: v1\n+kind: Secret\n+stringData:\n+  DATABASE_URL: postgres://admin:qmSM9wCZ7Uw9xf@prod-db.internal:5432/app",
+   "content_before": "",
+   "content_after": "apiVersion: v1\nkind: Secret\nstringData:\n  DATABASE_URL: postgres://admin:qmSM9wCZ7Uw9xf@prod-db.internal:5432/app"
+  },
+  {
+   "path": "src/i18n/greetings.py",
+   "language": "python",
+   "status": "added",
+   "additions": 3,
+   "deletions": 0,
+   "patch": "--- a/src/i18n/greetings.py\n+++ b/src/i18n/greetings.py\n@@ -0,0 +1,3 @@\n+# -*- coding: utf-8 -*-\n+GREETING = \"héllo 🌍 wörld — ¿qué tal?\"\n+STRIPE_RESTRICTED = \"rk_live_RIBXuDL7DxtpYlSXpfKtHF4v\"",
+   "content_before": "",
+   "content_after": "# -*- coding: utf-8 -*-\nGREETING = \"héllo 🌍 wörld — ¿qué tal?\"\nSTRIPE_RESTRICTED = \"rk_live_RIBXuDL7DxtpYlSXpfKtHF4v\""
+  },
+  {
+   "path": "config/blob.json",
+   "language": "json",
+   "status": "added",
+   "additions": 1,
+   "deletions": 0,
+   "patch": "--- a/config/blob.json\n+++ b/config/blob.json\n@@ -0,0 +1 @@\n+{\"data\":[906,356,3180,8164,6881,1328,4214,3732,6952,6065,3715,8076,558,5538,6890,5936,6493,3245,110,4785,8271,1104,3362,8121,3283,5107,3177,3781,7620,3628,4342,4832,1785,8122,9995,3068,3658,7947,6832,924,9745,2398,6446,890,3488,387,9766,2325,6805,849,985,3016,6444,7366,5147,1854,1300,2713,5394,3124,3039,8598,7661,522,5108,6203,6125,5434,7248,2773,1785,47,1281,4584,1323,5758,6884,2026,9193,3398,6228,5843,5057,7085,1437,807,7757,3206,6106,8872,7312,3162,5297,5967,7774,496,6730,4063,6631,666,6153,571,7603,1025,1015,4210,3193,1029,9922,5555,5946,4461,5488,714,4295,5185,4515,4872,61,9757,1070,397,3831,1757,7785,7630,6332,4113,7044,8085,2174,8135,2997,142,4969,2479,9949,3868,5370,5235,7549,5928,9760,1294,8386,3232,6417,2620,4051,6680,1060,554,7892,9053,8922,5337,2632,6988,1723,1182,4339,1377,3413,1579,6898,8167,7323,2837,3837,2177,6829,7551,3849,8823,1985,4815,4813,4577,9287,4385,6110,4162,4265,3263,7199,4053,3043,4019,3858,2512,4609,9474,3084,5346,1061,6489,4123,4029,8312,8623,3790,1647,7600,606,1676,73,7778,3786,7344,6125,661,4811,3815,1953,825,3105,9838,9555,3181,1230,6098,8399,2912,7358,9880,4258,103,1733,9767,5729,3565,613,6040,5570,2316,723,3341,4176,626,9820,3333,186,5361,6700,6091,3033,5115,1276,3332,515,8120,8979,7921,1036,6687,1661,6476,9013,2532,8749,1493,2681,6517,4442,6713,4641,5039,6845,841,5117,9281,5852,6784,6823,298,5960,3230,6401,6635,3336,96,7113,2565,6942,1860,1482,6655,9466,5975,7551,2663,2129,243,846,9036,2334,6499,1458,9385,6075,8265,2812,2390,5700,4641,2651,8538,2814,1099,1782,6287,8036,3233,4941,2075,712,7909,5153,874,9955,6355,1413,2625,3638,6627,3213,7748,2997,9263,3573,683,6549,8485,2563,6284,5885,2016,2448,4047,3155,673,9213,624,5311,1928,6387,9822,7466,9012,5017,6882,5049,9545,4083,6975,6376,6020,7320,8250,7181,2928,382,57,8019,7623,3854,7320,7508,2942,7753,6559,1754,1099,2104,5874,7054,5985,1502,7241,8263,8358,667,666,2134,1347,5140,8380,1310,889,8256,6190,2231,423,1087,1795,3173,2156,8058,4716,2705],\"token\":\"ghp_pzz63FfkCzJr4i0B3JrTAwR4y9ojfljoQoaF\"}",
+   "content_before": "",
+   "content_after": "{\"data\":[906,356,3180,8164,6881,1328,4214,3732,6952,6065,3715,8076,558,5538,6890,5936,6493,3245,110,4785,8271,1104,3362,8121,3283,5107,3177,3781,7620,3628,4342,4832,1785,8122,9995,3068,3658,7947,6832,924,9745,2398,6446,890,3488,387,9766,2325,6805,849,985,3016,6444,7366,5147,1854,1300,2713,5394,3124,3039,8598,7661,522,5108,6203,6125,5434,7248,2773,1785,47,1281,4584,1323,5758,6884,2026,9193,3398,6228,5843,5057,7085,1437,807,7757,3206,6106,8872,7312,3162,5297,5967,7774,496,6730,4063,6631,666,6153,571,7603,1025,1015,4210,3193,1029,9922,5555,5946,4461,5488,714,4295,5185,4515,4872,61,9757,1070,397,3831,1757,7785,7630,6332,4113,7044,8085,2174,8135,2997,142,4969,2479,9949,3868,5370,5235,7549,5928,9760,1294,8386,3232,6417,2620,4051,6680,1060,554,7892,9053,8922,5337,2632,6988,1723,1182,4339,1377,3413,1579,6898,8167,7323,2837,3837,2177,6829,7551,3849,8823,1985,4815,4813,4577,9287,4385,6110,4162,4265,3263,7199,4053,3043,4019,3858,2512,4609,9474,3084,5346,1061,6489,4123,4029,8312,8623,3790,1647,7600,606,1676,73,7778,3786,7344,6125,661,4811,3815,1953,825,3105,9838,9555,3181,1230,6098,8399,2912,7358,9880,4258,103,1733,9767,5729,3565,613,6040,5570,2316,723,3341,4176,626,9820,3333,186,5361,6700,6091,3033,5115,1276,3332,515,8120,8979,7921,1036,6687,1661,6476,9013,2532,8749,1493,2681,6517,4442,6713,4641,5039,6845,841,5117,9281,5852,6784,6823,298,5960,3230,6401,6635,3336,96,7113,2565,6942,1860,1482,6655,9466,5975,7551,2663,2129,243,846,9036,2334,6499,1458,9385,6075,8265,2812,2390,5700,4641,2651,8538,2814,1099,1782,6287,8036,3233,4941,2075,712,7909,5153,874,9955,6355,1413,2625,3638,6627,3213,7748,2997,9263,3573,683,6549,8485,2563,6284,5885,2016,2448,4047,3155,673,9213,624,5311,1928,6387,9822,7466,9012,5017,6882,5049,9545,4083,6975,6376,6020,7320,8250,7181,2928,382,57,8019,7623,3854,7320,7508,2942,7753,6559,1754,1099,2104,5874,7054,5985,1502,7241,8263,8358,667,666,2134,1347,5140,8380,1310,889,8256,6190,2231,423,1087,1795,3173,2156,8058,4716,2705],\"token\":\"ghp_pzz63FfkCzJr4i0B3JrTAwR4y9ojfljoQoaF\"}"
+  },
+  {
+   "path": "src/reports/stats.py",
+   "language": "python",
+   "status": "added",
+   "additions": 30,
+   "deletions": 0,
+   "patch": "--- a/src/reports/stats.py\n+++ b/src/reports/stats.py\n@@ -0,0 +1,30 @@\n+def average(values):\n+    total = sum(values)\n+    return total / len(values) if values else 0\n+\n+def owner_email(repo, uid):\n+    user = repo.find(uid)\n+    if user is None:\n+        return None\n+    return user.email.lower()\n+\n+def total(rows):\n+    subtotal = 0\n+    for r in rows:\n+        subtotal += r.amount\n+    return subtotal\n+\n+def drain(q):\n+    while q.size() >= 0:\n+        q.pop()\n+\n+# ---- correct code below: must NOT be flagged ----\n+def safe_average(values):\n+    return sum(values) / len(values) if values else 0\n+\n+def read_text(path):\n+    with open(path) as f:\n+        return f.read()\n+\n+def percent(a, b):\n+    return a * 100 / b",
+   "content_before": "",
+   "content_after": "def average(values):\n    total = sum(values)\n    return total / len(values) if values else 0\n\ndef owner_email(repo, uid):\n    user = repo.find(uid)\n    if user is None:\n        return None\n    return user.email.lower()\n\ndef total(rows):\n    subtotal = 0\n    for r in rows:\n        subtotal += r.amount\n    return subtotal\n\ndef drain(q):\n    while q.size() >= 0:\n        q.pop()\n\n# ---- correct code below: must NOT be flagged ----\ndef safe_average(values):\n    return sum(values) / len(values) if values else 0\n\ndef read_text(path):\n    with open(path) as f:\n        return f.read()\n\ndef percent(a, b):\n    return a * 100 / b"
+  },
+  {
+   "path": "web/src/api.js",
+   "language": "javascript",
+   "status": "added",
+   "additions": 12,
+   "deletions": 0,
+   "patch": "--- a/web/src/api.js\n+++ b/web/src/api.js\n@@ -0,0 +1,12 @@\n+import { api } from './client.js';\n+\n+export async function load(id) {\n+  const res = api.fetchUser(id);\n+  return res.json();\n+}\n+\n+export function inc() {\n+  let counter = 0;\n+  counter += 1;\n+  return counter;\n+}",
+   "content_before": "",
+   "content_after": "import { api } from './client.js';\n\nexport async function load(id) {\n  const res = api.fetchUser(id);\n  return res.json();\n}\n\nexport function inc() {\n  let counter = 0;\n  counter += 1;\n  return counter;\n}"
+  },
+  {
+   "path": "src/main/java/org/demo/util/Ops.java",
+   "language": "java",
+   "status": "added",
+   "additions": 14,
+   "deletions": 0,
+   "patch": "--- a/src/main/java/org/demo/util/Ops.java\n+++ b/src/main/java/org/demo/util/Ops.java\n@@ -0,0 +1,14 @@\n+package org.demo.util;\n+\n+import java.util.*;\n+\n+public class Ops {\n+    public String upper(Map<String, String> m) {\n+        return m.get(\"name\").toUpperCase();\n+    }\n+\n+    public String safeUpper(Map<String, String> m) {\n+        String v = m.get(\"name\");\n+        return v == null ? \"\" : v.toUpperCase();\n+    }\n+}",
+   "content_before": "",
+   "content_after": "package org.demo.util;\n\nimport java.util.*;\n\npublic class Ops {\n    public String upper(Map<String, String> m) {\n        return m.get(\"name\").toUpperCase();\n    }\n\n    public String safeUpper(Map<String, String> m) {\n        String v = m.get(\"name\");\n        return v == null ? \"\" : v.toUpperCase();\n    }\n}"
+  },
+  {
+   "path": "src/reports/crlf.py",
+   "language": "python",
+   "status": "added",
+   "additions": 2,
+   "deletions": 0,
+   "patch": "--- a/src/reports/crlf.py\n+++ b/src/reports/crlf.py\n@@ -0,0 +1,2 @@\n+def mean(vals):\r\n+    return sum(vals) / len(vals)\r",
+   "content_before": "",
+   "content_after": "def mean(vals):\r\n    return sum(vals) / len(vals)\r"
+  },
+  {
+   "path": "src/parser/experimental.py",
+   "language": "python",
+   "status": "added",
+   "additions": 2,
+   "deletions": 0,
+   "patch": "--- a/src/parser/experimental.py\n+++ b/src/parser/experimental.py\n@@ -0,0 +1,2 @@\n+def parse(tokens:\n+    return tokens",
+   "content_before": "",
+   "content_after": "def parse(tokens:\n    return tokens"
+  },
+  {
+   "path": "web/src/broken.js",
+   "language": "javascript",
+   "status": "added",
+   "additions": 3,
+   "deletions": 0,
+   "patch": "--- a/web/src/broken.js\n+++ b/web/src/broken.js\n@@ -0,0 +1,3 @@\n+export function f( {\n+  return 1;\n+}",
+   "content_before": "",
+   "content_after": "export function f( {\n  return 1;\n}"
+  },
+  {
+   "path": "src/pricing/discount.py",
+   "language": "python",
+   "status": "added",
+   "additions": 4,
+   "deletions": 0,
+   "patch": "--- a/src/pricing/discount.py\n+++ b/src/pricing/discount.py\n@@ -0,0 +1,4 @@\n+def apply_discount(price, pct):\n+    if pct < 0 or pct > 100:\n+        raise ValueError('pct')\n+    return round(price * (1 - pct / 100), 2)",
+   "content_before": "",
+   "content_after": "def apply_discount(price, pct):\n    if pct < 0 or pct > 100:\n        raise ValueError('pct')\n    return round(price * (1 - pct / 100), 2)"
+  },
+  {
+   "path": "src/pricing/shipping.py",
+   "language": "python",
+   "status": "added",
+   "additions": 5,
+   "deletions": 0,
+   "patch": "--- a/src/pricing/shipping.py\n+++ b/src/pricing/shipping.py\n@@ -0,0 +1,5 @@\n+def shipping_cost(kg, express=False):\n+    if kg <= 0:\n+        raise ValueError('kg')\n+    base = 5 if kg < 2 else 12\n+    return base * 2 if express else base",
+   "content_before": "",
+   "content_after": "def shipping_cost(kg, express=False):\n    if kg <= 0:\n        raise ValueError('kg')\n    base = 5 if kg < 2 else 12\n    return base * 2 if express else base"
+  },
+  {
+   "path": "tests/test_shipping.py",
+   "language": "python",
+   "status": "added",
+   "additions": 9,
+   "deletions": 0,
+   "patch": "--- a/tests/test_shipping.py\n+++ b/tests/test_shipping.py\n@@ -0,0 +1,9 @@\n+import pytest\n+from src.pricing.shipping import shipping_cost\n+\n+def test_ship_basic():\n+    assert shipping_cost(1) == 5\n+\n+def test_ship_bad():\n+    with pytest.raises(ValueError):\n+        shipping_cost(0)",
+   "content_before": "",
+   "content_after": "import pytest\nfrom src.pricing.shipping import shipping_cost\n\ndef test_ship_basic():\n    assert shipping_cost(1) == 5\n\ndef test_ship_bad():\n    with pytest.raises(ValueError):\n        shipping_cost(0)"
+  },
+  {
+   "path": "assets/logo.png",
+   "language": "binary",
+   "status": "added",
+   "additions": 0,
+   "deletions": 0,
+   "patch": "",
+   "content_before": "",
+   "content_after": "",
+   "binary": true,
+   "size_bytes": 2048
+  },
+  {
+   "path": "package-lock.json",
+   "language": "json",
+   "status": "added",
+   "additions": 24,
+   "deletions": 0,
+   "patch": "--- a/package-lock.json\n+++ b/package-lock.json\n@@ -0,0 +1,24 @@\n+{\n+  \"packages\": {\n+    \"node_modules/pkg0\": {\n+      \"version\": \"1.0.0\",\n+      \"integrity\": \"sha512-CiSGuPJ6sG9AHEOVezxZuJPWvHogU5nGYVHWVsUQk4DwgLGNOaeCtL31Ugq+DfcgaTMnTC0MrAU8urbFt5misI==\"\n+    },\n+    \"node_modules/pkg1\": {\n+      \"version\": \"1.1.0\",\n+      \"integrity\": \"sha512-ZHbhS4/FvafhdZxEuhnbzs0z1wNiMg9aW37k5wCnHDepQHgI3HLBkbvHEzuPyXQEW88ad3DNBYjvsedonuSsdd==\"\n+    },\n+    \"node_modules/pkg2\": {\n+      \"version\": \"1.2.0\",\n+      \"integrity\": \"sha512-frfifiUziXnFAAoeelK9mqmALOR2HcSGKgVP8Kd0d3mS8gBlKv3azKgaS+m+x/SHuKBD/vok+nPTmZYl2dVAMH==\"\n+    },\n+    \"node_modules/pkg3\": {\n+      \"version\": \"1.3.0\",\n+      \"integrity\": \"sha512-2vWD6qeSPt5Pv74GDqQ7EyIMttFPSuEPyHnvnzXtsMM3JznnJAX7ebZ3CL7csGZaF31DDxp63OHm1FZuG296c0==\"\n+    },\n+    \"node_modules/pkg4\": {\n+      \"version\": \"1.4.0\",\n+      \"integrity\": \"sha512-xPbX+neGBuzSm6A8cVR06AxYpThGJWZhbj11THnCMZCY7Bvqiy8CsT07Lq8TDIWG2x9aJTFMP9+2kUtMXhkPrS==\"\n+    },\n+  }\n+}",
+   "content_before": "",
+   "content_after": "{\n  \"packages\": {\n    \"node_modules/pkg0\": {\n      \"version\": \"1.0.0\",\n      \"integrity\": \"sha512-CiSGuPJ6sG9AHEOVezxZuJPWvHogU5nGYVHWVsUQk4DwgLGNOaeCtL31Ugq+DfcgaTMnTC0MrAU8urbFt5misI==\"\n    },\n    \"node_modules/pkg1\": {\n      \"version\": \"1.1.0\",\n      \"integrity\": \"sha512-ZHbhS4/FvafhdZxEuhnbzs0z1wNiMg9aW37k5wCnHDepQHgI3HLBkbvHEzuPyXQEW88ad3DNBYjvsedonuSsdd==\"\n    },\n    \"node_modules/pkg2\": {\n      \"version\": \"1.2.0\",\n      \"integrity\": \"sha512-frfifiUziXnFAAoeelK9mqmALOR2HcSGKgVP8Kd0d3mS8gBlKv3azKgaS+m+x/SHuKBD/vok+nPTmZYl2dVAMH==\"\n    },\n    \"node_modules/pkg3\": {\n      \"version\": \"1.3.0\",\n      \"integrity\": \"sha512-2vWD6qeSPt5Pv74GDqQ7EyIMttFPSuEPyHnvnzXtsMM3JznnJAX7ebZ3CL7csGZaF31DDxp63OHm1FZuG296c0==\"\n    },\n    \"node_modules/pkg4\": {\n      \"version\": \"1.4.0\",\n      \"integrity\": \"sha512-xPbX+neGBuzSm6A8cVR06AxYpThGJWZhbj11THnCMZCY7Bvqiy8CsT07Lq8TDIWG2x9aJTFMP9+2kUtMXhkPrS==\"\n    },\n  }\n}"
+  },
+  {
+   "path": "public/app.min.js",
+   "language": "javascript",
+   "status": "added",
+   "additions": 1,
+   "deletions": 0,
+   "patch": "--- a/public/app.min.js\n+++ b/public/app.min.js\n@@ -0,0 +1 @@\n+var a=\"0062983475eb46c5296f62e338d74ff1\",\"fe4f7f505aef9ebdd25b001a3ff416d4\",\"a3baf69dad8199bfca8b6f3a6a9421cc\",\"1c93016f1c4261e5351d30b49895d1a0\",\"d1f13dce20c4fd32f640d0032634f087\",\"e51b429fe8110102c995f1abef543b5d\",\"fce8a981a049d7ccc7e90a88d519448f\",\"b2fc6791ce680ce2b27c8af6666259bb\",\"c471fb3be24a0b80316f688d3e481a65\",\"c2011bef2c328a72c5e5b77518b1018f\",\"134a069e3fab8c3bfc5e740e61572b4e\",\"3c02eaa7f3b4a715e4e48dd74089a58f\",\"3aef3416f9386bd8773c9d51940ea4e0\",\"95bd1d6854575622f856469602d1ba9f\",\"20df4875b15b0be23b7ac193fe040727\",\"55398003680e7e3b35183ef8333c4774\",\"ec50cd1c1bac7adac1a4b7d0b352ad60\",\"74dce1118813830d71939b53182e4e34\",\"9d98729e7c6be9ff907a76cc0b57aaf8\",\"9691052be1ceb374dab4683f84d30d3f\",\"c4d83cee9b9bcca0fce9594dc72aa7a6\",\"d0018f99ddceb1be0273dbc46dfcea25\",\"bab29539ad5966d513b1d00909c30065\",\"f846d34530325fed10a47b851832b6ec\",\"017c1e1777155a0e9d8f27c7d9cf0725\",\"5bc509cb3acac23db7c6e9b7d180a474\",\"2684ee75bb6cc69f67e48eb7c64328c0\",\"490c257a632b96292794c9bce4850bbd\",\"0e7cb3593871c15d694c1957f8db0391\",\"1731a6b2dc782bdeae16d4f618557871\",\"5bbd26944ff770e4b9447a3d54ec6390\",\"bf61189639e35aeeb95210ef2a83fdf6\",\"a0b29872400c49b5539ac5ba7b4b8711\",\"3c16fdf5924754ec21ef66b01d4921da\",\"2e055c90eb6f2aed4c21a9dbf49a067e\",\"24bdb7ec83756378368f7e732d2e433e\",\"c56f24b1c71b106e934d263b5ba0837b\",\"bf1b3ba3178b6e0e30f328549c488e00\",\"a4ff1125cf5ec72ba694165beaecba0a\",\"fa707e1448c828b4136d3b97429ab7bc\";",
+   "content_before": "",
+   "content_after": "var a=\"0062983475eb46c5296f62e338d74ff1\",\"fe4f7f505aef9ebdd25b001a3ff416d4\",\"a3baf69dad8199bfca8b6f3a6a9421cc\",\"1c93016f1c4261e5351d30b49895d1a0\",\"d1f13dce20c4fd32f640d0032634f087\",\"e51b429fe8110102c995f1abef543b5d\",\"fce8a981a049d7ccc7e90a88d519448f\",\"b2fc6791ce680ce2b27c8af6666259bb\",\"c471fb3be24a0b80316f688d3e481a65\",\"c2011bef2c328a72c5e5b77518b1018f\",\"134a069e3fab8c3bfc5e740e61572b4e\",\"3c02eaa7f3b4a715e4e48dd74089a58f\",\"3aef3416f9386bd8773c9d51940ea4e0\",\"95bd1d6854575622f856469602d1ba9f\",\"20df4875b15b0be23b7ac193fe040727\",\"55398003680e7e3b35183ef8333c4774\",\"ec50cd1c1bac7adac1a4b7d0b352ad60\",\"74dce1118813830d71939b53182e4e34\",\"9d98729e7c6be9ff907a76cc0b57aaf8\",\"9691052be1ceb374dab4683f84d30d3f\",\"c4d83cee9b9bcca0fce9594dc72aa7a6\",\"d0018f99ddceb1be0273dbc46dfcea25\",\"bab29539ad5966d513b1d00909c30065\",\"f846d34530325fed10a47b851832b6ec\",\"017c1e1777155a0e9d8f27c7d9cf0725\",\"5bc509cb3acac23db7c6e9b7d180a474\",\"2684ee75bb6cc69f67e48eb7c64328c0\",\"490c257a632b96292794c9bce4850bbd\",\"0e7cb3593871c15d694c1957f8db0391\",\"1731a6b2dc782bdeae16d4f618557871\",\"5bbd26944ff770e4b9447a3d54ec6390\",\"bf61189639e35aeeb95210ef2a83fdf6\",\"a0b29872400c49b5539ac5ba7b4b8711\",\"3c16fdf5924754ec21ef66b01d4921da\",\"2e055c90eb6f2aed4c21a9dbf49a067e\",\"24bdb7ec83756378368f7e732d2e433e\",\"c56f24b1c71b106e934d263b5ba0837b\",\"bf1b3ba3178b6e0e30f328549c488e00\",\"a4ff1125cf5ec72ba694165beaecba0a\",\"fa707e1448c828b4136d3b97429ab7bc\";"
+  },
+  {
+   "path": "gen/orders_pb2.py",
+   "language": "python",
+   "status": "added",
+   "additions": 2,
+   "deletions": 0,
+   "patch": "--- a/gen/orders_pb2.py\n+++ b/gen/orders_pb2.py\n@@ -0,0 +1,2 @@\n+# Generated by protoc. DO NOT EDIT.\n+DESCRIPTOR = b'a1aafb77b4460ecec9524998a26259bebd2fa5880587061ce6936714122a40680a06aa0fca51d12afc8e00aa1da5204642bbdb4a78f19e8b8480f3b47c20431658b4550b7ef6bce6a0302cb17cdc70808d77b6ad89f65f84992a0f75ae616b1e5d490340494b35ec2daca1760147d301a233f4d05743bf2b672850882161db80a1e9ad8cdadc4ccd4078c763211caeae0ffac7cb2c8a'",
+   "content_before": "",
+   "content_after": "# Generated by protoc. DO NOT EDIT.\nDESCRIPTOR = b'a1aafb77b4460ecec9524998a26259bebd2fa5880587061ce6936714122a40680a06aa0fca51d12afc8e00aa1da5204642bbdb4a78f19e8b8480f3b47c20431658b4550b7ef6bce6a0302cb17cdc70808d77b6ad89f65f84992a0f75ae616b1e5d490340494b35ec2daca1760147d301a233f4d05743bf2b672850882161db80a1e9ad8cdadc4ccd4078c763211caeae0ffac7cb2c8a'"
+  },
+  {
+   "path": "src/constants.py",
+   "language": "python",
+   "status": "added",
+   "additions": 2,
+   "deletions": 0,
+   "patch": "--- a/src/constants.py\n+++ b/src/constants.py\n@@ -0,0 +1,2 @@\n+DEFAULT_TENANT_ID = '2788fbf7-42b6-5b75-4e51-acbd3d48c3bb'\n+EXPECTED_SHA256 = \"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\"",
+   "content_before": "",
+   "content_after": "DEFAULT_TENANT_ID = '2788fbf7-42b6-5b75-4e51-acbd3d48c3bb'\nEXPECTED_SHA256 = \"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\""
+  },
+  {
+   "path": "src/payments/helpers.py",
+   "language": "python",
+   "status": "renamed",
+   "additions": 0,
+   "deletions": 0,
+   "patch": "",
+   "content_before": "",
+   "content_after": "def helper():\n    return 1",
+   "renamed_from": "src/payments/helpers_old.py"
+  },
+  {
+   "path": "src/__init__.py",
+   "language": "python",
+   "status": "added",
+   "additions": 0,
+   "deletions": 0,
+   "patch": "",
+   "content_before": "",
+   "content_after": ""
+  },
+  {
+   "path": "docs/setup.md",
+   "language": "markdown",
+   "status": "added",
+   "additions": 5,
+   "deletions": 0,
+   "patch": "--- a/docs/setup.md\n+++ b/docs/setup.md\n@@ -0,0 +1,5 @@\n+# Setup\n+\n+Run:\n+\n+    export GITHUB_TOKEN=ghp_1LlqsajAIxNKu8iS2G8NPRVdD53X83RZJzzz",
+   "content_before": "",
+   "content_after": "# Setup\n\nRun:\n\n    export GITHUB_TOKEN=ghp_1LlqsajAIxNKu8iS2G8NPRVdD53X83RZJzzz"
+  },
+  {
+   "path": "tests/fixtures/keys.py",
+   "language": "python",
+   "status": "added",
+   "additions": 2,
+   "deletions": 0,
+   "patch": "--- a/tests/fixtures/keys.py\n+++ b/tests/fixtures/keys.py\n@@ -0,0 +1,2 @@\n+# fixture for scanner tests\n+FAKE_KEY = \"AKIA77T2FRZS2H24L7JA\"",
+   "content_before": "",
+   "content_after": "# fixture for scanner tests\nFAKE_KEY = \"AKIA77T2FRZS2H24L7JA\""
+  },
+  {
+   "path": "tests/test_scanner.py",
+   "language": "python",
+   "status": "added",
+   "additions": 2,
+   "deletions": 0,
+   "patch": "--- a/tests/test_scanner.py\n+++ b/tests/test_scanner.py\n@@ -0,0 +1,2 @@\n+def test_detects_aws_example_key():\n+    assert scan('AKIAIOSFODNN7EXAMPLE') is False  # documented AWS example key",
+   "content_before": "",
+   "content_after": "def test_detects_aws_example_key():\n    assert scan('AKIAIOSFODNN7EXAMPLE') is False  # documented AWS example key"
+  },
+  {
+   "path": "docs/notes_lint.md",
+   "language": "markdown",
+   "status": "added",
+   "additions": 2,
+   "deletions": 0,
+   "patch": "--- a/docs/notes_lint.md\n+++ b/docs/notes_lint.md\n@@ -0,0 +1,2 @@\n+# Notes\n+- lint",
+   "content_before": "",
+   "content_after": "# Notes\n- lint"
+  }
+ ],
+ "stats": {
+  "commits": 13,
+  "files_changed": 35,
+  "additions": 188,
+  "deletions": 7
+ },
+ "expected": {
+  "verdict": "block",
+  "open_findings": [
+   "F2",
+   "F3",
+   "F4",
+   "F5",
+   "F6",
+   "F7",
+   "F8",
+   "F9",
+   "F10",
+   "F14",
+   "F15",
+   "F18",
+   "F19",
+   "F20",
+   "F21",
+   "F22",
+   "F24",
+   "F25",
+   "F26",
+   "F27",
+   "F28"
+  ],
+  "notes": "Kitchen-sink PR: many secret types, runtime bugs, coverage problems, false-positive traps and odd file types."
+ },
+ "tags": [
+  "edge_case_suite",
+  "kitchen_sink",
+  "multi_language"
+ ],
+ "difficulty": "hard",
+ "id": "EDGE-001",
+ "catalog": [
+  {
+   "commit": 0,
+   "case": "Hardcoded AWS key",
+   "expected": "secret/aws-access-key"
+  },
+  {
+   "commit": 1,
+   "case": "Live Stripe key in .env",
+   "expected": "secret/stripe-live-key"
+  },
+  {
+   "commit": 1,
+   "case": "CI ${{ secrets.X }} reference",
+   "expected": "no finding"
+  },
+  {
+   "commit": 1,
+   "case": "os.environ / os.getenv reads",
+   "expected": "no finding"
+  },
+  {
+   "commit": 1,
+   "case": "Placeholders, changeme, AWS documented EXAMPLE key",
+   "expected": "no finding"
+  },
+  {
+   "commit": 2,
+   "case": "Base64-encoded, split-string, and in-comment secrets",
+   "expected": "3 secret findings"
+  },
+  {
+   "commit": 2,
+   "case": "Private key .pem, DB URL in YAML",
+   "expected": "2 secret findings"
+  },
+  {
+   "commit": 2,
+   "case": "Secret after emoji/multi-byte text; token inside a 3000+ char single line",
+   "expected": "2 secret findings, correct line"
+  },
+  {
+   "commit": 3,
+   "case": "Secret moved to env: final diff clean but still in history",
+   "expected": "secret/history-leak"
+  },
+  {
+   "commit": 3,
+   "case": "Pre-existing secret on main (legacy/old_config.py) untouched; deprecated.py token removed",
+   "expected": "no finding"
+  },
+  {
+   "commit": 4,
+   "case": "Division by zero, None attribute, undefined name, infinite loop (Python)",
+   "expected": "4 runtime findings"
+  },
+  {
+   "commit": 4,
+   "case": "Missing await, const reassign (JS); nil map write (Go); NPE (Java)",
+   "expected": "4 runtime findings"
+  },
+  {
+   "commit": 4,
+   "case": "CRLF file with a bug",
+   "expected": "runtime/division-by-zero"
+  },
+  {
+   "commit": 4,
+   "case": "Correct guarded code: safe_average, with open(...), Safe(), safeUpper()",
+   "expected": "no finding"
+  },
+  {
+   "commit": 5,
+   "case": "Syntax errors in Python and JS",
+   "expected": "2x parse/syntax-error"
+  },
+  {
+   "commit": 6,
+   "case": "New function without tests; skipped tests; assertions removed",
+   "expected": "3 coverage findings"
+  },
+  {
+   "commit": 7,
+   "case": "Test file deleted while source changes",
+   "expected": "coverage/test-removed"
+  },
+  {
+   "commit": 8,
+   "case": "Binary file, lockfile sha512 hashes, minified JS, generated protobuf, UUID, sha256 constant, rename-only, empty file, EXAMPLE key in test",
+   "expected": "no finding"
+  },
+  {
+   "commit": 8,
+   "case": "Token in docs; key-shaped fixture in tests",
+   "expected": "secret/github-token (high), secret/test-fixture (low)"
+  },
+  {
+   "commit": 9,
+   "case": "Fix resolves 4 bugs but introduces a new divide-by-zero",
+   "expected": "4 resolved, 1 new"
+  },
+  {
+   "commit": 10,
+   "case": "Revert removes Go file",
+   "expected": "nilmap resolved"
+  },
+  {
+   "commit": 11,
+   "case": "Tests re-enabled",
+   "expected": "skip resolved"
+  },
+  {
+   "commit": 12,
+   "case": "Noise commit",
+   "expected": "no change"
+  }
+ ]
+}

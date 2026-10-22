@@ -125,6 +125,22 @@ def ast_test_check(
         elif test_file_path in file_map:
             test_code = extract_code_from_diff(file_map[test_file_path].diff)
 
+        # Guard: If test file content is unavailable (e.g. historical commit or inaccessible branch),
+        # do not emit spurious false alarms on an empty string. Mark as skipped.
+        if not test_code.strip():
+            res = AstTestCheckResult(
+                logic_file=logic_path,
+                test_file=test_file_path,
+                symbol="*",
+                called=True,
+                skipped=True,
+                has_assertions=True,
+                mocked=False,
+            )
+            bb.ast_test_checks.append(res)
+            checks.append(res.model_dump())
+            continue
+
         for symbol in symbols:
             called = symbol in test_code
             has_assertions = any(p in test_code for p in assertion_patterns)

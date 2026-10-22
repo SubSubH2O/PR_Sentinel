@@ -3,6 +3,7 @@ import logging
 from typing import Any, Callable
 import httpx
 
+from src.pr_sentinel.models.review_plan import FileSignature, ReviewPlan
 from src.pr_sentinel.phase1.protocols import (
     DraftJudge,
     FileClassifier,
@@ -78,7 +79,7 @@ class OllamaClient:
         self,
         base_url: str = "http://localhost:11434/v1",
         model: str = "qwen2.5-coder:7b-instruct-q3_K_M",
-        timeout: float = 30.0,
+        timeout: float = 60.0,
     ):
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -124,7 +125,7 @@ class OllamaClient:
                 "You are an AppSec code reviewer for PR Sentinel. "
                 "Evaluate if a detected token candidate is a REAL credential leak or a mock placeholder.\n\n"
                 "Rules:\n"
-                "1. A token is ONLY a dummy if it contains explicit mock words ('EXAMPLE', 'DUMMY', 'TEST', 'FAKE', 'MOCK') or sandbox prefixes (e.g. 'sk_test_').\n"
+                "1. A token is ONLY a dummy if it contains explicit mock words ('EXAMPLE', 'DUMMY', 'TEST', 'FAKE', 'MOCK'), sandbox prefixes (e.g. 'sk_test_'), or is located in a test/fixture file and lacks live production credentials.\n"
                 "2. Standard high-entropy credentials, production tokens (such as AWS keys 'AKIA...', Google API keys 'AIza...'), and database URIs committed to source files without explicit mock strings MUST be judged as REAL credentials (is_real: true).\n"
                 "3. Do not assume a key is fake simply because it is in a config file or looks short.\n"
                 "Respond in JSON: {\"is_real\": true|false, \"reflection\": \"<reason>\"}. If unsure, bias towards is_real: true."
@@ -274,6 +275,70 @@ class OllamaClient:
 
         return caller
 
+    def get_strategic_planner(self) -> Callable[[list[FileSignature]], ReviewPlan]:
+        """Returns the strategic review planner caller."""
+        def planner(signatures: list[FileSignature]) -> ReviewPlan:
+            # Pre-filter: only candidate logic/ambiguous or hint-bearing files need triage
+            candidates = [s for s in signatures if s.change_type in ("logic", "unknown") or s.risk_hint]
+            if not candidates:
+                return ReviewPlan(
+                    runtime_check_targets=[],
+                    exempt_files=[s.path for s in signatures],
+                    reasons={},
+                    planning_failed=False,
+                )
+
+            system_msg = (
+                "You are the Strategic Code Review Planner for PR Sentinel.\n"
+                "Your mission: Triage candidate files and select at most 5 high-risk files for deep runtime bug inspection (runtime_check_targets).\n\n"
+                "Rules:\n"
+                "1. Pick AT MOST 5 files for 'runtime_check_targets'. Never exceed 5.\n"
+                "2. Prioritize: Authentication/authorization, security tokens, crypto, complex state machines, data corruption risks, or large additions in core logic.\n"
+                "3. Provide a brief 1-sentence reason for each selected file in 'reasons'.\n"
+                "4. Do NOT output reasons for unselected/exempted files.\n\n"
+                "Respond ONLY in JSON format:\n"
+                "{\n"
+                '  "runtime_check_targets": ["path/to/high_risk.py"],\n'
+                '  "reasons": {"path/to/high_risk.py": "Modifies auth permissions"}\n'
+                "}"
+            )
+
+            signatures_payload = [
+                {
+                    "path": s.path,
+                    "type": s.change_type,
+                    "added": s.lines_added,
+                    "deleted": s.lines_deleted,
+                    "symbols": s.changed_symbols or s.new_symbols,
+                    "imports": s.imports_added,
+                    "hint": s.risk_hint,
+                }
+                for s in candidates
+            ]
+
+            user_msg = (
+                f"Candidate Files ({len(candidates)} files):\n"
+                f"{json.dumps(signatures_payload, indent=2)}\n\n"
+                "Return your triage plan JSON now:\n"
+                "{\n"
+                '  "runtime_check_targets": ["<file1>", ...],\n'
+                '  "reasons": {"<file1>": "<reason>"}\n'
+                "}"
+            )
+
+            data = self._call_json(system_msg, user_msg)
+            targets = data.get("runtime_check_targets", [])
+            exempt = [s.path for s in signatures if s.path not in set(targets)]
+
+            return ReviewPlan(
+                runtime_check_targets=targets,
+                exempt_files=exempt,
+                reasons=data.get("reasons", {}),
+                planning_failed=False,
+            )
+
+        return planner
+
     def get_tool_callers(self) -> dict[str, Callable]:
         """Convenience method returning a mapping of all LLM-backed tool callers."""
         return {
@@ -282,4 +347,5 @@ class OllamaClient:
             "judge": self.get_draft_judge(),
             "runtime_check": self.get_runtime_checker(),
             "map_tests": self.get_test_role_evaluator(),
+            "planner": self.get_strategic_planner(),
         }

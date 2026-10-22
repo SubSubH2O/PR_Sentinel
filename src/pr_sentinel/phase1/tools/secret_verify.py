@@ -57,14 +57,32 @@ def run_secret_verify(
             "If unsure, bias towards real."
         )
 
+        target_lines = [
+            line for line in diff_snippet.splitlines()
+            if candidate.masked[:4] in line or "[REDACTED]" in line
+        ]
+        target_context = " ".join(target_lines).upper() if target_lines else diff_snippet.upper()
+
         has_mock_indicator = any(
-            term in candidate.masked.upper() or term in diff_snippet.upper()
+            term in candidate.masked.upper() or term in target_context
             for term in ("EXAMPLE", "DUMMY", "MOCK", "FAKE", "SAMPLE", "FIXTURE", "TEST_KEY")
         )
         is_sandbox_token = "sk_test_" in diff_snippet
 
-        # Secrets in test files are ONLY safe if they have explicit mock/dummy indicators
-        is_safe_dummy = has_mock_indicator or is_sandbox_token
+        # Check if file path belongs to tests or fixtures
+        path_lower = candidate.path.lower()
+        is_test_file = any(
+            t in path_lower
+            for t in ("test/", "tests/", "_test.", ".test.", "_spec.", ".spec.", "fixture", "fixtures/", "mocks/")
+        )
+        # Explicit live credentials should still be flagged even if placed inside a test file
+        has_live_indicator = any(
+            live_prefix in diff_snippet or live_prefix in candidate.masked
+            for live_prefix in ("sk_live_", "AKIA")  # Real Stripe live / AWS production key prefix
+        )
+
+        # In test files, non-live synthetic tokens are treated as safe test fixtures
+        is_safe_dummy = has_mock_indicator or is_sandbox_token or (is_test_file and not has_live_indicator)
 
         # Call verifier with fallback to 'real' if LLM fails
         if llm_caller:

@@ -1,6 +1,8 @@
 from typing import Literal
 from pydantic import BaseModel, Field
 
+from src.pr_sentinel.models.review_plan import FileSignature
+
 class PRFile(BaseModel):
     path: str
     status: Literal["added", "modified", "deleted", "renamed"]
@@ -97,3 +99,4 @@ class BlackBoard(BaseModel):
     async_checks: list[AsyncCheckResult] = Field(default_factory=list)
     runtime_checks: list[RuntimeCheckResult] = Field(default_factory=list)
     comment_drafts: list[CommentDraft] = Field(default_factory=list)
+    signatures: list[FileSignature] = Field(default_factory=list)
