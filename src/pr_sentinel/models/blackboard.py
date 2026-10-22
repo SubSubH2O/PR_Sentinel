@@ -1,14 +1,21 @@
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from src.pr_sentinel.models.review_plan import FileSignature
 
 class PRFile(BaseModel):
     path: str
-    status: Literal["added", "modified", "deleted", "renamed"]
+    status: Literal["added", "modified", "deleted", "removed", "renamed"]
     blob_sha: str
     diff: str = ""
     language: str = "unknown"
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def normalize_status(cls, v: str) -> str:
+        if v == "removed":
+            return "deleted"
+        return v
 
 
 class SkippedFile(BaseModel):

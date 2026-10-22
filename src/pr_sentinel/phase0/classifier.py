@@ -57,7 +57,7 @@ def classify_by_rules(file: PRFile) -> Optional[SkippedFile | NonLogicFile]:
         None: if the file requires AST inspection (e.g. source code).
     """
     # 1. Deleted files are skipped
-    if file.status == "deleted":
+    if file.status in ("deleted", "removed"):
         return SkippedFile(path=file.path, reason="deleted")
 
     path_obj = Path(file.path)

@@ -42,6 +42,11 @@ def test_invalid_pr_file_status_rejected():
         PRFile(path="foo.py", status="deleted_forever", blob_sha="abc123")  # type: ignore
 
 
+def test_removed_status_normalized_to_deleted():
+    file = PRFile(path="old_util.py", status="removed", blob_sha="abc123")
+    assert file.status == "deleted"
+
+
 def test_invalid_classification_by_rejected():
     with pytest.raises(ValidationError):
         NonLogicFile(path="README.md", by="human_review")  # type: ignore
