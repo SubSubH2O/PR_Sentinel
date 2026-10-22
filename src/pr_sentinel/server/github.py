@@ -43,34 +43,6 @@ def fetch_pr_comments(owner: str, repo: str, pull_number: int, token: str) -> li
         return resp.json()
 
 
-def post_inline_comment(
-    owner: str,
-    repo: str,
-    pull_number: int,
-    commit_sha: str,
-    path: str,
-    line: int,
-    body: str,
-    token: str,
-) -> Optional[dict[str, Any]]:
-    """Posts an inline review comment on a specific file and line."""
-    url = f"{GITHUB_API_BASE}/repos/{owner}/{repo}/pulls/{pull_number}/comments"
-    payload = {
-        "body": body,
-        "commit_id": commit_sha,
-        "path": path,
-        "line": line,
-    }
-    try:
-        with httpx.Client(headers=_headers(token), timeout=20.0) as client:
-            resp = client.post(url, json=payload)
-            resp.raise_for_status()
-            return resp.json()
-    except Exception as e:
-        logger.error("Failed to post inline comment to %s/%s PR #%s: %s", owner, repo, pull_number, e)
-        return None
-
-
 def post_pr_summary_comment(
     owner: str,
     repo: str,

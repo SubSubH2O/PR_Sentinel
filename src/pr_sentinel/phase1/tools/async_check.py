@@ -1,6 +1,5 @@
 import hashlib
 import re
-from typing import Optional
 
 from src.pr_sentinel.models.blackboard import (
     AsyncCheckResult,

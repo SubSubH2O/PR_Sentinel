@@ -1,4 +1,3 @@
-import pytest
 from src.pr_sentinel.server.state_recovery import parse_comment_marker, reconstruct_pr_state
 
 

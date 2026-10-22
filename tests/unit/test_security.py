@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import pytest
 from src.pr_sentinel.server.security import verify_github_signature
 
 

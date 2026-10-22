@@ -1,4 +1,3 @@
-from typing import Optional
 
 from src.pr_sentinel.models.review_plan import FileSignature, ReviewPlan
 

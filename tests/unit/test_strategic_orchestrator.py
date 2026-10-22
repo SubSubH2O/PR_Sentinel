@@ -1,26 +1,11 @@
 from unittest.mock import MagicMock
 from src.pr_sentinel.models.blackboard import BlackBoard, PRMeta
-from src.pr_sentinel.models.review_plan import FileSignature, ReviewPlan
+from src.pr_sentinel.models.review_plan import ReviewPlan
 from src.pr_sentinel.phase0.runner import run_phase0
 from src.pr_sentinel.phase1.orchestrator import (
-    default_policy_dispatcher,
     run_orchestrator,
     run_strategic_pipeline,
 )
-
-
-def test_default_policy_dispatcher():
-    summary = {
-        "unresolved_secrets": ["s1"],
-        "unclassified_files": [],
-        "unmapped_logic_files": [],
-        "pending_ast_test_checks": [],
-        "pending_async_checks": [],
-        "pending_judge_drafts": [],
-    }
-    action = default_policy_dispatcher(summary)
-    assert action["tool"] == "run_secret_verify"
-    assert action["args"]["ids"] == ["s1"]
 
 
 def test_run_strategic_pipeline_direct():

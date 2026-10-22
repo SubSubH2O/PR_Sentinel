@@ -1,5 +1,5 @@
 import hashlib
-from typing import Any, Callable, Optional, Protocol
+from typing import Any, Optional, Protocol
 from pydantic import BaseModel
 
 from src.pr_sentinel.models.blackboard import (

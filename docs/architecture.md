@@ -3,7 +3,7 @@
 ## 1. System Overview
 PR Sentinel is an automated GitHub Pull Request pre-review agent built with Python, FastAPI, and local LLMs (Ollama). It acts as an automated advisory reviewer for opened and updated pull requests:
 - **Phase 0 Triage (< 50ms):** Zero-token deterministic pre-filtering via native Gitleaks pipe scanning and path/extension classification.
-- **Phase 1 AI Orchestrator:** Multi-tool state-machine loop over a shared `BlackBoard`, using deterministic tools (`ast_test_check`, `async_check`, `map_tests`) and calling the local LLM (`qwen2.5-coder:7b`) only for semantic tasks (`runtime_check`, `judge`, `secret_verify`, `map_tests` Stage 2).
+- **Phase 1 Strategic Review Pipeline (ADR-033):** Two-tier hybrid architecture. Zero-diff `FileSignature`s feed a Strategic Planner LLM that triages risk and allocates a bounded budget ($\le 5$ files) for deep semantic runtime checks, while deterministic tools handle secrets, test discovery, and async checks.
 - **Phase 2 Post-Processor & Renderer:** Diff-fingerprint deduplication against GitHub discussion state, producing a single consolidated Markdown summary table.
 - **Pure Advisory Model (ADR-022):** Sets advisory commit status (`state="success"`) so PR Sentinel informs and protects developers without ever blocking merges.
 - **Stateless Restart Safety (ADR-030):** Zero external databases required; dynamically recovers review state and historical comments directly from GitHub API issue markers.
@@ -17,7 +17,7 @@ PR Sentinel is an automated GitHub Pull Request pre-review agent built with Pyth
 - **AST Parser Engine:** Tree-sitter (`tree-sitter`, `tree-sitter-python`, `tree-sitter-typescript`) for language-agnostic syntax extraction and symbol coverage.
 - **Inference Engine:** Local Ollama running `qwen2.5-coder:7b-instruct-q3_K_M` with JSON schema decoding and temperature 0.0.
 - **GitHub Integration:** Asynchronous HTTP client via `httpx` (direct REST API v3 interaction for diffs, comments, and statuses with zero bloated SDKs).
-- **Testing:** `pytest` unit test suite (109 unit tests running in ~1.2s) and full 200-PR live benchmark harness (`tests/pr_sentinel_dataset_100.json` + `tests/pr_sentinel_holdout_100.json`).
+- **Testing:** `pytest` unit test suite (116 unit tests running in ~1.2s) and full 200-PR live benchmark harness (`tests/pr_sentinel_dataset_100.json` + `tests/pr_sentinel_holdout_100.json`).
 
 ---
 
@@ -113,14 +113,14 @@ flowchart TD
 PR_Sentinel/
 ├── docs/                     # Architecture, ADRs, Roadmap, Lessons
 │   ├── architecture.md       # Current-state architecture snapshot
-│   ├── decisions.md          # Append-only architectural decision log (ADR-001 to ADR-032)
+│   ├── decisions.md          # Append-only architectural decision log (ADR-001 to ADR-034)
 │   ├── important_note.md     # Key concepts and operational lessons
 │   ├── todo.md               # Current priorities and roadmap
-│   └── v2.md                 # v2 Python architecture specification
+│   └── v2.md                 # Historical v2 planning specification
 ├── src/
 │   └── pr_sentinel/
 │       ├── adapters/         # Multi-language AST adapters (Python, TypeScript)
-│       ├── llm/              # Ollama client, JSON prompt drivers, and dispatchers
+│       ├── llm/              # Ollama client, JSON prompt drivers, and Strategic Planner caller
 │       ├── models/           # Pydantic models (BlackBoard, CommentDraft, PRState)
 │       ├── phase0/           # Deterministic triage & Gitleaks secret scanner
 │       ├── phase1/           # Orchestrator, Completion Gate, and Tool registry
@@ -133,5 +133,5 @@ PR_Sentinel/
 └── tests/
     ├── pr_sentinel_dataset_100.json # Standard benchmark dataset (100 PRs, 298 commits)
     ├── pr_sentinel_holdout_100.json # Unseen holdout benchmark dataset (100 PRs, 265 commits)
-    └── unit/                 # 109 unit tests running in ~1.2s
+    └── unit/                 # 116 unit tests running in ~1.2s
 ```

@@ -1,15 +1,7 @@
 from unittest.mock import MagicMock, patch
-import pytest
 
-from src.pr_sentinel.llm.ollama import OllamaClient, normalize_tool_args
+from src.pr_sentinel.llm.ollama import OllamaClient
 from src.pr_sentinel.models.review_plan import FileSignature
-
-
-def test_normalize_tool_args():
-    assert normalize_tool_args("run_secret_verify", {"candidate_ids": ["c1"]}) == {"ids": ["c1"]}
-    assert normalize_tool_args("run_classifier", {"path": "src/app.py"}) == {"paths": ["src/app.py"]}
-    assert normalize_tool_args("judge", {"draft_id": "d1"}) == {"draft_ids": ["d1"]}
-    assert normalize_tool_args("finish", {}) == {}
 
 
 def test_ollama_client_init():

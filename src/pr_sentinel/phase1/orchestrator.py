@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Callable, Optional, Set
+from typing import Any, Callable, Optional
 
 from src.pr_sentinel.models.blackboard import BlackBoard, RuntimeCheckResult
 from src.pr_sentinel.models.review_plan import FileSignature, ReviewPlan
@@ -9,36 +9,6 @@ from src.pr_sentinel.phase1.registry import TOOL_REGISTRY
 from src.pr_sentinel.phase1.tools import get_blackboard_summary
 
 logger = logging.getLogger("pr_sentinel.orchestrator")
-
-
-def default_policy_dispatcher(summary: dict[str, Any]) -> dict[str, Any]:
-    """Deterministic rule-based policy used when no external LLM dispatcher is injected.
-
-    Picks the next required action based on pending blackboard outcomes.
-    """
-    if summary["unresolved_secrets"]:
-        return {"tool": "run_secret_verify", "args": {"ids": summary["unresolved_secrets"]}}
-
-    if summary["unclassified_files"]:
-        return {"tool": "run_classifier", "args": {"paths": summary["unclassified_files"]}}
-
-    if summary["unmapped_logic_files"]:
-        return {"tool": "map_tests", "args": {"logic_path": summary["unmapped_logic_files"][0]}}
-
-    if summary["pending_ast_test_checks"]:
-        return {"tool": "ast_test_check", "args": {"logic_path": summary["pending_ast_test_checks"][0]}}
-
-    if summary["pending_async_checks"]:
-        return {"tool": "async_check", "args": {"logic_path": summary["pending_async_checks"][0]}}
-
-    if summary.get("pending_runtime_checks"):
-        return {"tool": "runtime_check", "args": {"logic_path": summary["pending_runtime_checks"][0]}}
-
-    if summary["pending_judge_drafts"]:
-        return {"tool": "judge", "args": {"draft_ids": summary["pending_judge_drafts"]}}
-
-    # When all required items are resolved, request completion
-    return {"tool": "finish", "args": {}}
 
 
 def run_strategic_pipeline(

@@ -1,7 +1,6 @@
 from src.pr_sentinel.adapters.registry import (
     ADAPTERS,
     detect_language,
-    get_adapter,
     get_adapter_for_path,
     load_all_adapters,
 )
