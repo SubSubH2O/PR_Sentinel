@@ -623,4 +623,52 @@
   - Keeps the codebase aligned 1:1 with ADR-032 and ADR-033 architectures.
   - Guarantees clean static analysis checks (`ruff`, `vulture`) and 100% green test suite (116/116 unit tests).
 
+---
+
+## ADR-035: Adversarial Reviewer-Defender Pipeline with In-Memory Blackboard & Tribunal Adjudication
+* **Date**: 2026-10-24
+* **Decision**: Adopt a staged 5-layer Adversarial Pipeline (Prosecutor Reviewer, Defender, and Arbiter Judge) mediated by a typed, file-centric in-memory Blackboard state machine:
+  1. **File-Centric In-Memory Blackboard (`Pydantic v2`)**:
+     - Centralize single-run state in an in-memory Pydantic model (`BlackBoard`) serialized to `.json` for run logs and test fixtures.
+     - Organize inspection state hierarchically by file (`files[path]`), tracking `status`, `diff`, in-memory full content, `review_status` (`PENDING`, `VERIFIED_CLEAN`, `HAS_FINDINGS`, `SKIPPED`), and file-scoped `findings: list[FindingRecord]`.
+     - Maintain an optional top-level `global_findings: list[FindingRecord]` bucket for PR-wide advisories (e.g. Git history secret leaks).
+  2. **Lean Layer 1 Deterministic Triage (< 30ms)**:
+     - **Native Gitleaks Pipe Scanning**: Scans diff additions in $< 30$ms. Critical secret findings take the **Fast-Path**: written directly to the file finding list with `status: CONFIRMED` and `severity: blocker`, bypassing downstream LLM defense and judge layers.
+     - **In-Place Diff Redaction**: Raw secret tokens are redacted (`[REDACTED]`) before LLM ingestion to protect credentials.
+     - **File Path Skipping**: Instantly classifies lockfiles, docs, images, and minified code as `review_status = "SKIPPED"` (`skip_reason`), bypassing semantic review.
+     - **Purge of Brittle Test Mapping**: Remove static missing test heuristics from Layer 1, leaving test coverage validation to dedicated CI tools (Codecov, pytest-cov) to maintain a zero-noise threshold.
+  3. **Layer 2: Reviewer (Prosecutor Agent)**:
+     - Scans non-skipped file diffs for semantic defects (unhandled runtime exceptions, floating promises, race conditions, broken logic invariants).
+     - Emits structured candidate findings: `(file, line, category, severity, accusation)`.
+     - Appends candidate findings to `files[path].findings` with `status: NEEDS_DEFENSE`.
+  4. **Layer 3: Defender (Author Agent)**:
+     - **1-Turn Fast Path**: Pure Python deterministically extracts the Tree-sitter AST enclosing function/method scope around the accused line and pre-injects it into the Defender prompt, resolving ~80% of defenses in 1 turn without tool calls.
+     - **Targeted External Dependency Tool**: If an imported symbol outside the PR is disputed, Defender calls `read_external_symbol` (fetching via GitHub API `repos.getContent`), strictly bounded by a circuit breaker (max 2 external files per PR).
+     - Yields structured verdict: `CONCEDE` (concedes bug $\to$ marked `CONFIRMED`) or `REFUTE` with concrete code evidence.
+  5. **Layer 4: Judge (Arbiter Tribunal)**:
+     - Impartial judge model evaluates the Reviewer's Accusation against the Defender's Rebuttal.
+     - **Strict Silent Bias on Uncertainty**: If the Judge is unsure or the argument is ambiguous, it defaults to `DROP` (prioritizing high precision and eliminating false alarms).
+     - If `KEEP`, Judge must provide a 1-sentence actionable fix suggestion.
+     - Updates finding state to terminal `CONFIRMED` or `DROPPED`.
+  6. **Deterministic Completion Gate (Pure Python)**:
+     - Enforces that all files have completed inspection (`review_status != "PENDING"`) and every finding has reached a terminal status (`CONFIRMED` or `DROPPED`) before Layer 5 delivery.
+  7. **Multi-Commit Diff-Hash Caching & Touch-Scoped Reconciliation**:
+     - File diffs are fingerprinted with SHA-256 hashes (`hash(path + patch)`).
+     - On Commit $N+1$, files with unchanged diff hashes retain their cached review status and findings with 0 LLM calls.
+     - Touched or newly added files are reset to `review_status = "PENDING"` and re-evaluated with a full fresh scan.
+     - Open findings on touched files are marked `RESOLVED` if absent from the fresh scan; findings on untouched files remain active without re-posting.
+  8. **Layer 5: Active Delivery & Developer Notification**:
+     - Aggregates all `CONFIRMED` findings across all files (including Layer 1 secrets and Layer 4 confirmed logic bugs) into a single consolidated Markdown summary report.
+     - Posts a **fresh comment to the PR timeline** on each push (ensuring developers receive immediate email/Slack notifications rather than silent comment edits).
+     - Sets the GitHub Commit Status check (`pr-sentinel/review`) as an advisory green/amber status badge.
+* **Alternatives Considered**:
+  1. *Free-form Multi-Agent Chat Room*: Rejected due to unpredictable tool loops, non-deterministic latency, and high webhook timeout risk.
+  2. *Universal Defense (Sending Secrets to Defender)*: Rejected; models hallucinate rationalizations for plain-text credentials, wasting tokens and risking security lapses.
+  3. *Silent In-Place Comment Editing*: Rejected; GitHub does not emit notifications for edited comments, leaving developers unaware that their fixes were checked.
+  4. *Retaining Static Missing Test Heuristics*: Rejected; static file-stem matching creates chronic false alarms on omnibus integration tests.
+* **Rationale**:
+  - Maximizes developer trust by enforcing the Adversarial Pair + Silent Judge bias, cutting false positives to near zero.
+  - Combines deterministic speed (<30ms triage) with semantic rigor while bounding token cost via diff-hash caching and 1-turn AST scope pre-injection.
+
+
 
