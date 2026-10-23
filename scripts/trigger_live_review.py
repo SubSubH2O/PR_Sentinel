@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.pr_sentinel.llm.ollama import OllamaClient
 from src.pr_sentinel.models.blackboard import PRMeta
 from src.pr_sentinel.phase0.runner import run_phase0
-from src.pr_sentinel.phase1.orchestrator import run_orchestrator
+from src.pr_sentinel.phase1.runner import run_phase1
 from src.pr_sentinel.phase2.runner import run_phase2
 from src.pr_sentinel.server.github import (
     fetch_pr_comments,
@@ -84,7 +84,7 @@ def main():
     print("\n[3/4] Running Phase 1 AI Orchestrator & Tool Loop...", flush=True)
     client = OllamaClient()
     tool_callers = client.get_tool_callers()
-    bb, is_completed = run_orchestrator(bb, tool_callers=tool_callers)
+    bb, is_completed = run_phase1(bb, tool_callers=tool_callers)
     print(f"   Orchestrator completed: {is_completed}, Comment drafts generated: {len(bb.comment_drafts)}")
 
     # 5. Phase 2 Deduplication & Rendering

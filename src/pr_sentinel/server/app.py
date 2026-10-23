@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from src.pr_sentinel.llm.ollama import OllamaClient
 from src.pr_sentinel.models.blackboard import PRMeta
 from src.pr_sentinel.phase0.runner import run_phase0
-from src.pr_sentinel.phase1.orchestrator import run_orchestrator
+from src.pr_sentinel.phase1.runner import run_phase1
 from src.pr_sentinel.phase2.runner import run_phase2
 from src.pr_sentinel.server.github import (
     fetch_pr_comments,
@@ -87,10 +87,10 @@ def run_pr_review_pipeline(payload: dict[str, Any], token: Optional[str] = None)
         bb, _ = run_phase0(meta, raw_files)
         print(f"--> [PR #{pr_number}] Phase 0: {len(bb.logic_files)} logic, {len(bb.non_logic_files)} non-logic, {len(bb.secret_candidates)} secrets", flush=True)
 
-        # 3. Phase 1: AI Orchestrator with Deterministic Policy & Semantic Tools
+        # 3. Phase 1: Strategic Review Pipeline (Deterministic Pre-Checks + Planner + Workers)
         client = OllamaClient()
         tool_callers = client.get_tool_callers()
-        bb, is_completed = run_orchestrator(bb, tool_callers=tool_callers)
+        bb, is_completed = run_phase1(bb, tool_callers=tool_callers, state=state)
 
         # 4. Phase 2: Deduplication & Rendering
         p2_out = run_phase2(bb, is_phase1_completed=is_completed, state=state)

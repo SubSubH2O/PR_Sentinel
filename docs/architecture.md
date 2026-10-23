@@ -34,7 +34,7 @@ The Phase 1 Strategic Planner and Bounded Batch Executor ([ADR-033](file:///User
 | **Exact 3-Way Verdict Accuracy** | **86.6%** (258/298) | **78.9%** (209/265) | **82.9% (467/563)** |
 | **Binary Clean vs Flawed Accuracy** | **94.3%** (281/298) | **90.6%** (240/265) | **92.5% (521/563)** |
 | **Blocker Detection Recall** | **100.0%** (68/68) | **93.9%** (78/83) | **96.7% (146/151)** |
-| **Orchestrator Crashes / Timeouts** | **0** | **0** | **0** |
+| **Pipeline Crashes / Timeouts** | **0** | **0** | **0** |
 
 ### Combined 200-PR Verdict Confusion Matrix (563 Commits)
 ```
@@ -123,7 +123,7 @@ PR_Sentinel/
 │       ├── llm/              # Ollama client, JSON prompt drivers, and Strategic Planner caller
 │       ├── models/           # Pydantic models (BlackBoard, CommentDraft, PRState)
 │       ├── phase0/           # Deterministic triage & Gitleaks secret scanner
-│       ├── phase1/           # Orchestrator, Completion Gate, and Tool registry
+│       ├── phase1/           # Strategic Runner, Planner, Completion Gate, and Tool registry
 │       │   └── tools/        # async_check, runtime_check, map_tests, judge, etc.
 │       ├── phase2/           # Reconcile, dedupe, renderer, and runner
 │       └── server/           # FastAPI app, HMAC security, state recovery, and GitHub API

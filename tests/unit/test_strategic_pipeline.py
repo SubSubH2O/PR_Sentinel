@@ -2,8 +2,8 @@ from unittest.mock import MagicMock
 from src.pr_sentinel.models.blackboard import BlackBoard, PRMeta
 from src.pr_sentinel.models.review_plan import ReviewPlan
 from src.pr_sentinel.phase0.runner import run_phase0
-from src.pr_sentinel.phase1.orchestrator import (
-    run_orchestrator,
+from src.pr_sentinel.phase1.runner import (
+    run_phase1,
     run_strategic_pipeline,
 )
 
@@ -54,7 +54,7 @@ def test_strategic_pipeline_with_planner():
     runtime_caller = MagicMock(return_value=[])
     tool_callers = {"runtime_check": runtime_caller}
 
-    bb, is_completed = run_orchestrator(
+    bb, is_completed = run_phase1(
         bb,
         planner=mock_planner,
         tool_callers=tool_callers,
@@ -72,7 +72,7 @@ def test_strategic_pipeline_planner_fallback_on_error():
     # Planner raises an unexpected exception
     failing_planner = MagicMock(side_effect=RuntimeError("Ollama JSON parse error"))
 
-    bb, is_completed = run_orchestrator(
+    bb, is_completed = run_phase1(
         bb,
         planner=failing_planner,
     )

@@ -1,0 +1,164 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="PRSentinelArchitecture" name="Architecture Flow">
+    <mxGraphModel dx="1200" dy="800" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1060" pageHeight="600" math="0" shadow="0" adaptiveColors="auto">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- ==================== 1. SINGLE INTAKE BLOCK ==================== -->
+        <mxCell id="in_1" value="&lt;b&gt;PR Intake: GitHub Webhook Ingest&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7FAFC;strokeColor=#4A5568;strokeWidth=2;fontColor=#2D3748;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="760" height="45" as="geometry"/>
+        </mxCell>
+
+
+        <!-- ==================== 2. PHASE 0: DETERMINISTIC PREP ==================== -->
+        <mxCell id="c_p0" value="&lt;b&gt;1. Phase 0: Deterministic Preparation&lt;/b&gt;" style="swimlane;startSize=26;rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontStyle=1;collapsible=0;fillColor=#EBF8FF;strokeColor=#3182CE;strokeWidth=2;fontColor=#2B6CB0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="115" width="760" height="95" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p0_1" value="&lt;b&gt;Stateless State Recovery&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;strokeWidth=1.5;fontColor=#2C5282;fontSize=11;" vertex="1" parent="c_p0">
+          <mxGeometry x="20" y="38" width="220" height="42" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p0_2" value="&lt;b&gt;Gitleaks Secret Scan&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;strokeWidth=1.5;fontColor=#2C5282;fontSize=11;" vertex="1" parent="c_p0">
+          <mxGeometry x="270" y="38" width="220" height="42" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p0_3" value="&lt;b&gt;File Classifier &amp;amp; Signatures&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;strokeWidth=1.5;fontColor=#2C5282;fontSize=11;" vertex="1" parent="c_p0">
+          <mxGeometry x="520" y="38" width="220" height="42" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e_p0_1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#3182CE;" edge="1" source="p0_1" target="p0_2" parent="c_p0">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_p0_2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#3182CE;" edge="1" source="p0_2" target="p0_3" parent="c_p0">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+
+        <!-- ==================== 3. PHASE 1: STRATEGIC REVIEW (2 ROWS WRAPPED) ==================== -->
+        <mxCell id="c_p1" value="&lt;b&gt;2. Phase 1: Strategic Review Pipeline&lt;/b&gt;" style="swimlane;startSize=26;rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontStyle=1;collapsible=0;fillColor=#E6FFFA;strokeColor=#319795;strokeWidth=2;fontColor=#234E52;" vertex="1" parent="1">
+          <mxGeometry x="40" y="235" width="760" height="185" as="geometry"/>
+        </mxCell>
+
+        <!-- Sub-row 1: Mandatory Checks -->
+        <mxCell id="p1_sec" value="&lt;b&gt;Verify Real Secrets vs Mock Keys&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#319795;strokeWidth=1.5;fontColor=#234E52;fontSize=11;" vertex="1" parent="c_p1">
+          <mxGeometry x="20" y="42" width="165" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p1_map" value="&lt;b&gt;Tree-Sitter Test Mapping&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#319795;strokeWidth=1.5;fontColor=#234E52;fontSize=11;" vertex="1" parent="c_p1">
+          <mxGeometry x="205" y="42" width="165" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p1_ast" value="&lt;b&gt;AST Assertion Checks&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#319795;strokeWidth=1.5;fontColor=#234E52;fontSize=11;" vertex="1" parent="c_p1">
+          <mxGeometry x="390" y="42" width="165" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p1_async" value="&lt;b&gt;Async Promise Check&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#319795;strokeWidth=1.5;fontColor=#234E52;fontSize=11;" vertex="1" parent="c_p1">
+          <mxGeometry x="575" y="42" width="165" height="45" as="geometry"/>
+        </mxCell>
+
+        <!-- Sub-row 2: Planning, Workers, Gate -->
+        <mxCell id="p1_planner" value="&lt;b&gt;Strategic Planner&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#B2F5EA;strokeColor=#285E61;strokeWidth=2;fontColor=#1D4044;fontSize=11;" vertex="1" parent="c_p1">
+          <mxGeometry x="20" y="115" width="165" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p1_workers" value="&lt;b&gt;Semantic Workers&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#285E61;strokeWidth=1.5;fontColor=#1D4044;fontSize=11;" vertex="1" parent="c_p1">
+          <mxGeometry x="205" y="115" width="165" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p1_judge" value="&lt;b&gt;Quality Judge Filter&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#285E61;strokeWidth=1.5;fontColor=#1D4044;fontSize=11;" vertex="1" parent="c_p1">
+          <mxGeometry x="390" y="115" width="165" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p1_gate" value="&lt;b&gt;Completion Gate&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E2E8F0;strokeColor=#4A5568;strokeWidth=1.5;fontColor=#2D3748;fontSize=11;" vertex="1" parent="c_p1">
+          <mxGeometry x="575" y="115" width="165" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e_p1_1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#319795;" edge="1" source="p1_sec" target="p1_map" parent="c_p1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_p1_2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#319795;" edge="1" source="p1_map" target="p1_ast" parent="c_p1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_p1_3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#319795;" edge="1" source="p1_ast" target="p1_async" parent="c_p1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Wrap arrow from async check down to planner -->
+        <mxCell id="e_p1_wrap" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#319795;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="p1_async" target="p1_planner" parent="c_p1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e_p1_5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#285E61;" edge="1" source="p1_planner" target="p1_workers" parent="c_p1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_p1_6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#285E61;" edge="1" source="p1_workers" target="p1_judge" parent="c_p1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_p1_7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#4A5568;" edge="1" source="p1_judge" target="p1_gate" parent="c_p1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+
+        <!-- ==================== 4. PHASE 2: DEDUPLICATION & PUBLISH ==================== -->
+        <mxCell id="c_p2" value="&lt;b&gt;3. Phase 2: Deduplication, Reporting &amp;amp; Publish&lt;/b&gt;" style="swimlane;startSize=26;rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontStyle=1;collapsible=0;fillColor=#FEFCBF;strokeColor=#D69E2E;strokeWidth=2;fontColor=#744210;" vertex="1" parent="1">
+          <mxGeometry x="40" y="445" width="760" height="95" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p2_1" value="&lt;b&gt;Diff Fingerprinting&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D69E2E;strokeWidth=1.5;fontColor=#744210;fontSize=11;" vertex="1" parent="c_p2">
+          <mxGeometry x="20" y="38" width="220" height="42" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p2_2" value="&lt;b&gt;Consolidated Summary Table&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D69E2E;strokeWidth=1.5;fontColor=#744210;fontSize=11;" vertex="1" parent="c_p2">
+          <mxGeometry x="270" y="38" width="220" height="42" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p2_3" value="&lt;b&gt;GitHub PR Publish&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C6F6D5;strokeColor=#38A169;strokeWidth=2;fontColor=#22543D;fontSize=11;" vertex="1" parent="c_p2">
+          <mxGeometry x="520" y="38" width="220" height="42" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e_p2_1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#D69E2E;" edge="1" source="p2_1" target="p2_2" parent="c_p2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_p2_2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#38A169;" edge="1" source="p2_2" target="p2_3" parent="c_p2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+
+        <!-- ==================== VERTICAL INTER-PHASE EDGES ==================== -->
+        <mxCell id="e_in_p0" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=2;strokeColor=#4A5568;exitX=0.08;exitY=1;exitDx=0;exitDy=0;entryX=0.08;entryY=0;entryDx=0;entryDy=0;" edge="1" source="in_1" target="c_p0" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e_row_p0_p1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=2;strokeColor=#3182CE;exitX=0.08;exitY=1;exitDx=0;exitDy=0;entryX=0.08;entryY=0;entryDx=0;entryDy=0;" edge="1" source="c_p0" target="c_p1" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e_row_p1_p2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=2;strokeColor=#319795;exitX=0.08;exitY=1;exitDx=0;exitDy=0;entryX=0.08;entryY=0;entryDx=0;entryDy=0;" edge="1" source="c_p1" target="c_p2" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+
+        <!-- ==================== SHARED BLACKBOARD (ON RIGHT SIDE) ==================== -->
+        <mxCell id="bb_store" value="&lt;b&gt;BlackBoard Store&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px;font-weight:normal;color:#744210;&quot;&gt;In-Memory Shared State&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#FEFCBF;strokeColor=#B7791F;strokeWidth=2;fontColor=#744210;" vertex="1" parent="1">
+          <mxGeometry x="840" y="180" width="170" height="300" as="geometry"/>
+        </mxCell>
+
+        <!-- Blackboard Connectors (Horizontal Dashed) -->
+        <mxCell id="e_bb_init" value="Initialize" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#B7791F;dashed=1;fontSize=10;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.2;entryDx=0;entryDy=0;" edge="1" source="c_p0" target="bb_store" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e_bb_p1" value="Read / Write State" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#B7791F;dashed=1;fontSize=10;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="c_p1" target="bb_store" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e_bb_p2" value="Read Drafts" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;strokeColor=#B7791F;dashed=1;fontSize=10;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.8;entryDx=0;entryDy=0;" edge="1" source="c_p2" target="bb_store" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
