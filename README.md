@@ -3,54 +3,7 @@
 Automated GitHub Pull Request pre-review bot that combines zero-token static analysis (Gitleaks, Tree-sitter AST) with bounded local LLM review (Ollama).
 
 ## Architecture
-
-```mermaid
-flowchart TD
-    subgraph Intake["PR Intake"]
-        IN["PR Intake: GitHub Webhook Ingest"]
-    end
-
-    subgraph P0["Phase 0: Deterministic Triage (< 50ms)"]
-        direction LR
-        P0_1["Fetch PR Diffs & Comments"] --> P0_2["Reconstruct PRState from Markers"]
-        P0_2 --> P0_3["Gitleaks Scan & In-Place Diff Redaction"]
-        P0_3 --> P0_4["Path & Extension Classifier"]
-        P0_4 --> P0_5["Extract Lightweight File Signatures"]
-    end
-
-    subgraph P1["Phase 1: Strategic Review Pipeline (Deterministic Runner)"]
-        direction TB
-        subgraph P1_R1["Mandatory Pre-Checks"]
-            direction LR
-            P1_1["Verify Real Secrets vs Mock Keys"] --> P1_2["AST Import Test Discovery"]
-            P1_2 --> P1_3["LLM Test Role Fallback"]
-            P1_3 --> P1_4["Symbol Assertions AST Check"]
-        end
-        subgraph P1_R2["Strategic Planning & Execution"]
-            direction LR
-            P1_5["Detect Unhandled Async Promises"] --> P1_6["Strategic Planner: Risk Triage (<= 5 targets)"]
-            P1_6 --> P1_7["Bounded Batch runtime_check & Judge Filter"]
-            P1_7 --> P1_8["Completion Gate: Verify Invariants"]
-        end
-        P1_R1 --> P1_R2
-    end
-
-    subgraph P2["Phase 2: Deduplication & Reporting"]
-        direction LR
-        P2_1["Diff Fingerprint Deduplication vs PRState"] --> P2_2["Consolidated Markdown Summary Table"]
-        P2_2 --> P2_3["Post PR Comment & Advisory Green Status"]
-    end
-
-    BB[("BlackBoard Store<br/>(PR Memory)")]
-
-    IN --> P0_1
-    P0_5 --> P1_1
-    P1_8 --> P2_1
-
-    P0 -. State Write .-> BB
-    P1 -. Read / Write .-> BB
-    P2 -. State Read .-> BB
-```
+![PR Sentinel Architecture](docs/PR_Sentinel.drawio.svg)
 
 > 📐 **Interactive Architecture Diagram**: An editable native diagram is maintained in [`docs/architecture-flow.drawio`](docs/architecture-flow.drawio).
 
