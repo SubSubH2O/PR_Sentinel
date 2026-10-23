@@ -1,99 +1,72 @@
-# PR Sentinel
+# PR Sentinel (v3)
 
-Automated GitHub Pull Request pre-review bot that combines zero-token static analysis (Gitleaks, Tree-sitter AST) with bounded local LLM review (Ollama).
+Automated GitHub Pull Request review agent combining zero-token deterministic triage (Gitleaks) with an **Adversarial Reviewer-Defender Pipeline** and **Tribunal Adjudication** powered by local LLMs (Ollama) and Tree-sitter AST.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    GH([GitHub PR Event]) --> Webhook["FastAPI Server (202 Accepted)"]
+    GH([GitHub PR Webhook]) --> Webhook["FastAPI Server (202 Accepted)"]
 
-    subgraph P0["Phase 0: Deterministic Triage (< 50ms)"]
-        Webhook --> Gitleaks["Gitleaks Diff Redaction"]
-        Gitleaks --> AST["Tree-sitter AST Classification"]
-        AST --> Sigs["Extract FileSignatures"]
+    subgraph L1["Layer 1: Deterministic Triage (< 30ms)"]
+        Webhook --> Gitleaks["Gitleaks Diff Scan & Redaction"]
+        Gitleaks -->|Secret| FastPath["Fast-Path CONFIRMED Secret"]
+        Gitleaks --> PathTriage["Path Triage: Skip Docs, Lockfiles, Images"]
+        FastPath --> BB[(In-Memory Blackboard)]
+        PathTriage --> BB
     end
 
-    subgraph P1["Phase 1: Strategic AI Review (ADR-033)"]
-        Sigs --> Orchestrator["AI Orchestrator (Strategic Pipeline Driver)"]
-        Orchestrator --> PreChecks["1. Mandatory Pre-Checks (Secrets, 2-Stage Tests, Async)"]
-        PreChecks --> Planner["2. Strategic Planner LLM (Risk Triage <= 5 files)"]
-        Planner --> Batch["3. Batch runtime_check & Judge Noise Filter"]
-        Batch --> Gate{"4. Completion Gate (8 Invariants)"}
+    subgraph L2["Layer 2: Reviewer (Prosecutor)"]
+        BB -->|PENDING Files| Reviewer["Semantic Reviewer: Diff Analysis"]
+        Reviewer --> Accusation["Emit (file, line, accusation)"]
+        Accusation --> MarkDef["Mark NEEDS_DEFENSE"]
+        MarkDef --> BB
     end
 
-    subgraph P2["Phase 2: Deduplication & Reporting"]
-        Gate -->|Pass| Dedupe["Diff-Fingerprint Deduplication vs PRState"]
-        Dedupe --> Table["Consolidated Markdown Summary Table"]
-        Table --> Publish["Post PR Comment & Status: state='success'"]
+    subgraph L3["Layer 3: Defender (Author Agent)"]
+        BB -->|NEEDS_DEFENSE| InjectScope["Python Pre-Injects AST Scope"]
+        InjectScope --> Defender["Defender Agent (1-Turn Evaluation)"]
+        Defender -.->|Optional Import Check| ExtAPI["Targeted GitHub Fetch (Max 2)"]
+        Defender -->|Concede| ConfirmedDef["Mark CONFIRMED"]
+        Defender -->|Refute| Rebuttal["Rebuttal Evidence"]
+        ConfirmedDef --> BB
+    end
+
+    subgraph L4["Layer 4: Judge (Arbiter Tribunal)"]
+        Rebuttal --> Judge["Impartial Judge Model (Silent Bias on Tie)"]
+        Judge -->|Keep| ConfirmedJudge["Mark CONFIRMED + 1-Sentence Fix"]
+        Judge -->|Drop| DroppedJudge["Mark DROPPED (Zero-Noise)"]
+        ConfirmedJudge --> BB
+        DroppedJudge --> BB
+    end
+
+    subgraph L5["Completion Gate & Layer 5: Delivery"]
+        BB --> Gate{"Gate: All Files Done & 0 Pending?"}
+        Gate -->|Pass| Render["Render Consolidated Markdown Summary"]
+        Render --> Publish["Post Fresh PR Timeline Comment & Advisory Status"]
     end
 
     Publish --> PR([PR Updated & Green])
 ```
 
-- **Phase 0 (Deterministic Triage)**: Scans diffs with Gitleaks for secrets (<50ms), redacts tokens in-place, and classifies files using Tree-sitter AST.
-- **Phase 1 (Strategic AI Review)**: The AI Orchestrator coordinates the pipeline: extracts lightweight `FileSignature`s, uses an LLM planner to bound deep inspection to $\le 5$ high-risk files, executes tool batches, and validates invariant rules via a completion gate.
-- **Phase 2 (Deduplication & Reporting)**: Matches findings against comment history using diff fingerprints and posts a single advisory summary table (`state="success"`).
-- **Phase 3 (Server & State Recovery)**: FastAPI webhook receiver returns immediate `202 Accepted` and reconstructs review state directly from GitHub comment markers without a database.
+## Key Capabilities
 
-## Features
-
-- **Zero-Token Secret Gate**: Catches committed credentials in memory and redacts diffs before calling any AI models.
-- **Bounded Semantic Review**: Avoids token limits and hallucination by triaging risk and inspecting only high-impact files.
-- **2-Stage Test Discovery**: Tree-sitter AST test search with fallback role classification to prevent false missing-test alerts.
-- **Async & Bug Detection**: Detects unhandled promises, floating async calls in route handlers, and runtime errors.
-- **Single Summary Report**: Consolidates all feedback into one PR conversation table instead of spamming inline comments.
-- **Pure Advisory**: Never blocks merges; keeps CI pipelines green while giving actionable feedback.
+* **Adversarial Noise Elimination**: Reviewer finds candidate bugs $\to$ Defender cross-examines with Tree-sitter AST enclosing scope $\to$ Arbiter Judge drops ambiguous issues under a **Silent Bias**.
+* **Zero-Token Secret Gate**: Native Gitleaks pipe scanning catches exposed credentials in $< 30$ms, redacting diffs before any LLMs run.
+* **1-Turn Fast-Path Defense**: Pre-injects full enclosing function scope ($\pm$ AST boundary) so ~80% of defenses resolve in a single request without tool overhead.
+* **Diff-Hash Multi-Commit Caching**: Unchanged files reuse cached verdicts with 0 LLM calls on Commit $N+1$; touched files trigger fresh reviews with touch-scoped resolution.
+* **Consolidated Timeline Reporting**: Delivers all confirmed findings in a single clean summary comment, ensuring authors receive active notifications.
 
 ## Prerequisites
 
-- **Python**: 3.11+
-- **Gitleaks**: Installed in `PATH` (`brew install gitleaks` or package manager)
-- **Ollama**: Running locally with `qwen2.5-coder:7b` (or OpenAI-compatible API)
-- **GitHub Token**: Personal Access Token with `pull_requests:write`
+* **Python**: 3.11+
+* **Gitleaks**: Installed in `PATH` (`brew install gitleaks`)
+* **Ollama**: Running locally with `qwen2.5-coder:7b` (or any OpenAI-compatible API)
+* **GitHub Token**: Personal Access Token with `pull_requests:write`
 
-## Installation
+## Documentation
 
-1. Clone the repo:
-```bash
-git clone https://github.com/SubSubH2O/PR_Sentinel.git
-cd PR_Sentinel
-```
-
-2. Install dependencies:
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-```
-
-3. Configure:
-```bash
-cp .env.example .env
-```
-Set your secrets in `.env`:
-```env
-GITHUB_TOKEN=ghp_your_token
-WEBHOOK_SECRET=your_webhook_secret
-PORT=3000
-LLM_BASE_URL=http://localhost:11434/v1
-LLM_MODEL=qwen2.5-coder:7b-instruct-q3_K_M
-```
-
-## Usage
-
-### 1. Start Server
-```bash
-uvicorn src.pr_sentinel.server.app:app --host 0.0.0.0 --port 3000
-```
-
-### 2. Forward Webhooks (Local Dev)
-```bash
-npx smee-client -u https://smee.io/YOUR_CHANNEL -t http://localhost:3000/webhook
-```
-Point GitHub repository webhook (`application/json`, event: **Pull requests**) to your smee URL.
-
-### 3. Run Tests
-```bash
-pytest
-```
+* [Architecture Specification](docs/architecture.md): Living system snapshot and data schemas.
+* [Decisions Log](docs/decisions.md): Architecture Decision Records (ADRs).
+* [Roadmap & Tasks](docs/todo.md): v3 implementation roadmap.
+* [Important Notes](docs/important_note.md): Key concepts and operational lessons.
