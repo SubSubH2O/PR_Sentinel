@@ -13,10 +13,10 @@
 - [x] Prune legacy static missing test detection code and obsolete classifier heuristics.
 - [x] Unit tests for Layer 1 triage (`test_layer1_triage.py`).
 
-## Milestone 3: Tree-sitter AST Scope Extractor & Layer 3 Defender Tooling
-- [ ] Implement Tree-sitter scope extractor: `get_enclosing_scope(file_content, line)` returning exact function/class boundaries and decorators in $< 1$ms.
-- [ ] Implement targeted external import fetcher (`read_external_symbol`) via GitHub API with strict circuit breaker (max 2 files).
-- [ ] Unit tests for Python and TypeScript enclosing scope extraction.
+## Milestone 3: Tree-sitter AST Scope Extractor & Layer 3 Defender Tooling (Complete)
+- [x] Implement Tree-sitter scope extractor: `get_enclosing_scope(file_content, line)` returning exact function/class boundaries and decorators in $< 1$ms.
+- [x] Implement targeted external import fetcher (`read_external_symbol`) via GitHub API with strict circuit breaker (max 2 files).
+- [x] Unit tests for Python, TypeScript, Go, and Rust enclosing scope extraction (`test_scope_extractor.py`).
 
 ## Milestone 4: Layer 2 (Reviewer), Layer 3 (Defender), & Layer 4 (Judge) Agents
 - [ ] Design Reviewer (Prosecutor) prompt: focus on semantic runtime errors, async bugs, and invariants; outputs structured `NEEDS_DEFENSE` candidate findings.
