@@ -10,6 +10,20 @@ from src.pr_sentinel.models.blackboard import BlackBoard, FileRecord, FindingRec
 DOC_EXTENSIONS = {".md", ".markdown", ".txt", ".rst", ".adoc"}
 DOC_PATHS = {"docs/", "documentation/", "licenses/", "license"}
 
+TEST_PATHS = {"tests/", "test/", "spec/", "specs/", "testing/"}
+TEST_FILE_SUFFIXES = (
+    "_test.py",
+    "test_.py",
+    ".test.js",
+    ".spec.js",
+    ".test.ts",
+    ".spec.ts",
+    ".test.tsx",
+    ".spec.tsx",
+    "_test.go",
+    "_test.rs",
+)
+
 LOCKFILE_NAMES = {
     "package-lock.json",
     "yarn.lock",
@@ -65,6 +79,11 @@ def should_skip_file(path: str) -> tuple[bool, str]:
 
     if ext in DOC_EXTENSIONS or any(lower_path.startswith(dp) for dp in DOC_PATHS) or filename in DOC_PATHS:
         return True, "documentation"
+
+    if any(lower_path.startswith(tp) or f"/{tp}" in lower_path for tp in TEST_PATHS) or any(
+        filename.endswith(sfx) or filename.startswith(sfx) for sfx in TEST_FILE_SUFFIXES
+    ):
+        return True, "test_file"
 
     if ext in ASSET_EXTENSIONS:
         return True, "asset"
@@ -155,7 +174,7 @@ def run_layer1_triage(blackboard: BlackBoard, raw_files: list[dict[str, Any]]) -
             findings=[],
         )
 
-        if not is_skipped and patch:
+        if patch:
             secret_matches = scan_secrets_with_gitleaks(patch)
             raw_secrets_to_redact = []
 

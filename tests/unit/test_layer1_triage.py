@@ -24,6 +24,11 @@ def test_should_skip_file_classifications():
     assert should_skip_file("assets/logo.png") == (True, "asset")
     assert should_skip_file("icons/check.svg") == (True, "asset")
 
+    # Test Files
+    assert should_skip_file("tests/test_scheduler.py") == (True, "test_file")
+    assert should_skip_file("src/helpers.test.js") == (True, "test_file")
+    assert should_skip_file("pkg/sessions/ops_test.go") == (True, "test_file")
+
     # Build / Vendored
     assert should_skip_file("dist/bundle.min.js") == (True, "build_or_vendored")
     assert should_skip_file("node_modules/pkg/index.js") == (True, "build_or_vendored")

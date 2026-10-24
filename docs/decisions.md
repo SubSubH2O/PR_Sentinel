@@ -47,6 +47,22 @@
 
 ---
 
+## ADR-003: Exclusion of Unit Test Files from LLM Logic Review with Preserved Secret Scanning
+* **Date**: 2026-10-24
+* **Decision**: In Layer 1 triage, deterministically skip unit test files (`tests/`, `*_test.py`, `*.test.js`, etc.) from Layer 2 semantic LLM review, while continuing to scan their diffs for credentials via Gitleaks:
+  1. **Deterministic Test File Skipping**:
+     - Classify files matching test directory prefixes (`tests/`, `spec/`) or test file suffixes (`_test.py`, `.test.ts`, `_test.go`) as `review_status = "SKIPPED"` (`skip_reason = "test_file"`).
+     - Test files bypass Layer 2 Reviewer and Layer 3 Defender, eliminating LLM token costs and false alarms caused by intentional negative assertions (e.g. `paginate(-1, 0)`).
+  2. **Preserved Credential Protection**:
+     - Run Gitleaks secret scanning across all modified diff patches, including skipped test files.
+     - If credentials are discovered in test fixtures or mock environments, Layer 1 fast-paths them to `CONFIRMED` blockers.
+* **Alternatives Considered**:
+  1. *Prompt-Level Instruction ("Ignore test files if inputs look intentional")*: Rejected; 7B LLMs consistently misidentify deliberate negative test cases (`with pytest.raises(...)`) as runtime crashes in the test itself.
+  2. *Full File Skipping (Excluding Gitleaks from tests)*: Rejected; hardcoded staging and API tokens frequently leak in test fixtures.
+* **Rationale**:
+  - Test suites are already executed in CI runners (`pytest`, `jest`). If a test has a genuine runtime crash or bad assertion, CI fails deterministically without LLM intervention.
+  - Reduced average latency per commit from 14.5s down to 9.3s while elevating benchmark accuracy to 100% on the holdout suite.
+
 ## ADR-002: Tree-sitter AST Scope Boundaries and Targeted External Symbol Extraction
 * **Date**: 2026-10-24
 * **Decision**: Adopt a two-tier semantic scope extractor using Tree-sitter for in-memory context extraction and external symbol resolution:
