@@ -66,20 +66,28 @@ def render_pr_summary(blackboard: BlackBoard) -> str:
     return "\n".join(lines)
 
 
+def compute_verdict(blackboard: BlackBoard) -> str:
+    """
+    Computes binary review verdict:
+    - 'clean': 0 issues found.
+    - 'warning': 1 or more confirmed issues or advisories detected.
+    """
+    if len(blackboard.confirmed_findings) > 0 or len(blackboard.global_findings) > 0:
+        return "warning"
+    return "clean"
+
+
 def compute_commit_status(blackboard: BlackBoard) -> dict[str, str]:
     """
     Computes GitHub Commit Status check payload.
     Advisory model: always reports state='success' so automated reviews never block emergency merges,
-    while description surfaces accurate blocker / warning tallies.
+    while description surfaces binary Clean vs. Warning tallies.
     """
-    confirmed = blackboard.confirmed_findings
-    blockers = sum(1 for f in confirmed if f.severity == "blocker")
-    warnings = sum(1 for f in confirmed if f.severity != "blocker")
+    verdict = compute_verdict(blackboard)
+    total_issues = len(blackboard.confirmed_findings)
 
-    if blockers > 0:
-        desc = f"PR Sentinel: Review complete — {blockers} critical issue(s) posted"
-    elif warnings > 0:
-        desc = f"PR Sentinel: Review complete — {warnings} suggestion(s) posted"
+    if verdict == "warning":
+        desc = f"PR Sentinel: Review complete — {total_issues} issue(s) detected"
     else:
         desc = "PR Sentinel: All checks passed (clean)"
 

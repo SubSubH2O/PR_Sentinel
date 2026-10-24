@@ -4,7 +4,7 @@ from src.pr_sentinel.models.blackboard import (
     FindingRecord,
     PRMetadata,
 )
-from src.pr_sentinel.phase2.renderer import render_pr_summary, compute_commit_status
+from src.pr_sentinel.phase2.renderer import render_pr_summary, compute_commit_status, compute_verdict
 
 
 def test_render_pr_summary_clean():
@@ -19,6 +19,7 @@ def test_render_pr_summary_clean():
     assert "Inspected 2 file(s)" in summary
     assert "Zero leaked credentials" in summary
 
+    assert compute_verdict(bb) == "clean"
     status = compute_commit_status(bb)
     assert status["state"] == "success"
     assert "All checks passed (clean)" in status["description"]
@@ -58,9 +59,10 @@ def test_render_pr_summary_with_blocker_and_warning():
     assert "🟡 **[Warning]** `auth.py:42` — User could be None" in summary
     assert "*Fix*: Add if not user: return check" in summary
 
+    assert compute_verdict(bb) == "warning"
     status = compute_commit_status(bb)
     assert status["state"] == "success"
-    assert "1 critical issue(s) posted" in status["description"]
+    assert "2 issue(s) detected" in status["description"]
 
 
 def test_render_pr_summary_with_global_history_leak():
@@ -85,6 +87,7 @@ def test_render_pr_summary_with_global_history_leak():
     assert "Git Commit History — Secret deleted from diff" in summary
     assert "*Fix*: Rotate the leaked credential out-of-band" in summary
 
+    assert compute_verdict(bb) == "warning"
     status = compute_commit_status(bb)
     assert status["state"] == "success"
-    assert "1 suggestion(s) posted" in status["description"]
+    assert "1 issue(s) detected" in status["description"]
