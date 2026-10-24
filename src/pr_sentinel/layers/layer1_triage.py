@@ -135,7 +135,11 @@ def run_layer1_triage(blackboard: BlackBoard, raw_files: list[dict[str, Any]]) -
         path = file_info.get("filename") or file_info.get("path", "")
         status = file_info.get("status", "modified")
         patch = file_info.get("patch") or file_info.get("diff", "")
-        content = file_info.get("content") or file_info.get("full_content", "")
+        content = (
+            file_info.get("content")
+            or file_info.get("full_content")
+            or file_info.get("content_after", "")
+        )
 
         is_skipped, skip_reason = should_skip_file(path)
         diff_hash = compute_diff_hash(path, patch)

@@ -1,5 +1,6 @@
 import argparse
 import json
+import logging
 import os
 import sys
 import time
@@ -13,7 +14,38 @@ from src.pr_sentinel.pipeline import run_pipeline
 from src.pr_sentinel.layers.layer5_delivery import reconcile_commit_update, compute_verdict
 
 
-def run_benchmark(dataset_path: str, limit: int = 5, model_name: str | None = None):
+def setup_eval_logging(log_file: str, verbose: bool = False):
+    """Sets up file and optional console logging for the evaluation run."""
+    logger = logging.getLogger("pr_sentinel")
+    logger.setLevel(logging.INFO)
+    logger.handlers.clear()
+
+    formatter = logging.Formatter("[%(asctime)s] [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
+
+    # File Handler
+    fh = logging.FileHandler(log_file, mode="w")
+    fh.setLevel(logging.INFO)
+    fh.setFormatter(formatter)
+    logger.addHandler(fh)
+
+    # Console Handler if verbose
+    if verbose:
+        ch = logging.StreamHandler(sys.stdout)
+        ch.setLevel(logging.INFO)
+        ch.setFormatter(formatter)
+        logger.addHandler(ch)
+
+
+def run_benchmark(
+    dataset_path: str,
+    limit: int = 5,
+    model_name: str | None = None,
+    log_file: str = "eval_run.log",
+    verbose: bool = False,
+    exclude_tags: str | None = None,
+):
+    setup_eval_logging(log_file=log_file, verbose=verbose)
+
     if not os.path.exists(dataset_path):
         print(f"Dataset not found: {dataset_path}")
         sys.exit(1)
@@ -21,10 +53,22 @@ def run_benchmark(dataset_path: str, limit: int = 5, model_name: str | None = No
     with open(dataset_path, "r") as f:
         data = json.load(f)
 
-    pull_requests = data.get("pull_requests", [])[:limit]
+    raw_prs = data.get("pull_requests", [])
+    if exclude_tags:
+        excluded_set = {t.strip() for t in exclude_tags.split(",") if t.strip()}
+        filtered_prs = [
+            pr for pr in raw_prs
+            if not any(tag in excluded_set for tag in pr.get("tags", []))
+        ]
+        pull_requests = filtered_prs[:limit]
+        print(f"Filtering active: excluding tags {excluded_set} ({len(filtered_prs)} PRs match)")
+    else:
+        pull_requests = raw_prs[:limit]
+
     total_prs = len(pull_requests)
     print(f"\n🚀 Running PR Sentinel v3 Benchmark Evaluation on {total_prs} PR(s)")
     print(f"Dataset: {dataset_path}")
+    print(f"Log File: {os.path.abspath(log_file)}")
 
     llm_client = LLMClient(model=model_name)
     print(f"Inference Model: {llm_client.model} @ {llm_client.base_url}\n")
@@ -50,6 +94,10 @@ def run_benchmark(dataset_path: str, limit: int = 5, model_name: str | None = No
         print(f"=======================================================")
 
         bb: BlackBoard | None = None
+        pr_content_map = {
+            (f.get("path") or f.get("filename", "")): f.get("content_after", "")
+            for f in pr.get("files", [])
+        }
 
         for commit_idx, commit in enumerate(pr.get("commits", []), start=1):
             total_commits += 1
@@ -63,6 +111,11 @@ def run_benchmark(dataset_path: str, limit: int = 5, model_name: str | None = No
 
             # 1. Reconcile / Layer 1 Triage
             raw_files = commit.get("files", [])
+            for rf in raw_files:
+                rf_path = rf.get("path") or rf.get("filename", "")
+                if rf_path in pr_content_map and "content_after" not in rf:
+                    rf["content_after"] = pr_content_map[rf_path]
+
             bb = reconcile_commit_update(previous_bb=bb, current_meta=current_meta, raw_files=raw_files)
 
             # 2. Adversarial Pipeline (Layers 2 - 4)
@@ -126,6 +179,20 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", default="tests/pr_sentinel_holdout_100.json", help="Path to JSON dataset")
     parser.add_argument("--limit", type=int, default=5, help="Number of PRs to evaluate")
     parser.add_argument("--model", default=None, help="LLM model name override")
+    parser.add_argument("--log-file", default="eval_run.log", help="Path to write detailed agent logs")
+    parser.add_argument("--verbose", action="store_true", help="Also stream agent dialogue to stdout")
+    parser.add_argument(
+        "--exclude-tags",
+        default="coverage",
+        help="Comma-separated tags to exclude (e.g. 'coverage' since CI handles missing tests)",
+    )
     args = parser.parse_args()
 
-    run_benchmark(dataset_path=args.dataset, limit=args.limit, model_name=args.model)
+    run_benchmark(
+        dataset_path=args.dataset,
+        limit=args.limit,
+        model_name=args.model,
+        log_file=args.log_file,
+        verbose=args.verbose,
+        exclude_tags=args.exclude_tags,
+    )
