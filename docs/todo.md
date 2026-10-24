@@ -6,12 +6,12 @@
 - [x] Define top-level `BlackBoard` model with `files: dict[str, FileRecord]` and `global_findings: list[FindingRecord]`.
 - [x] Add unit tests verifying serialization, JSON dumping, and state transitions (`test_blackboard_v3.py`).
 
-## Milestone 2: Layer 1 Deterministic Triage & File Skipping
-- [ ] Refactor Phase 0 triage: retain native Gitleaks scanning with pre-LLM diff redaction.
-- [ ] Implement fast-path secret findings: write directly to `file.findings` with `status: CONFIRMED` and `severity: blocker`.
-- [ ] Implement pure path skipping for docs (`.md`), lockfiles, images, and minified assets (`review_status = "SKIPPED"`).
-- [ ] Prune legacy static missing test detection code and obsolete classifier heuristics.
-- [ ] Unit tests for Layer 1 triage (`test_layer1_triage.py`).
+## Milestone 2: Layer 1 Deterministic Triage & File Skipping (Complete)
+- [x] Refactor Phase 0 triage: retain native Gitleaks scanning with pre-LLM diff redaction.
+- [x] Implement fast-path secret findings: write directly to `file.findings` with `status: CONFIRMED` and `severity: blocker`.
+- [x] Implement pure path skipping for docs (`.md`), lockfiles, images, and minified assets (`review_status = "SKIPPED"`).
+- [x] Prune legacy static missing test detection code and obsolete classifier heuristics.
+- [x] Unit tests for Layer 1 triage (`test_layer1_triage.py`).
 
 ## Milestone 3: Tree-sitter AST Scope Extractor & Layer 3 Defender Tooling
 - [ ] Implement Tree-sitter scope extractor: `get_enclosing_scope(file_content, line)` returning exact function/class boundaries and decorators in $< 1$ms.
