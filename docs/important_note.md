@@ -23,3 +23,8 @@ In traditional LLM review tools, a single model acts as both prosecutor and judg
 
 ## 5. Active PR Notification vs. Silent In-Place Edits
 * **Lesson**: GitHub does not send email or Slack notifications when a bot edits an existing comment. To give developers clear signals that a commit was checked, post a **fresh summary comment** at the bottom of the PR timeline, paired with the **GitHub Commit Status API** check badge.
+
+## 6. Method + Class Signature vs. Class Body Bloat
+* **Pitfall**: When a method inside a 1,000-line class is accused, expanding to the full class node dumps dozens of unrelated methods into prompt context, degrading LLM attention.
+* **Solution**: Extract the target method and its decorators, but prefix it with only the parent `class ClassName:` declaration line. This provides class identity without context bloat.
+

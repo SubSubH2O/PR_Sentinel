@@ -44,3 +44,24 @@
 * **Rationale**:
   - Maximizes developer trust by enforcing the Adversarial Pair + Silent Judge bias, cutting false positives to near zero.
   - Combines deterministic speed (<30ms triage) with semantic rigor while bounding token cost via diff-hash caching and 1-turn AST scope pre-injection.
+
+---
+
+## ADR-002: Tree-sitter AST Scope Boundaries and Targeted External Symbol Extraction
+* **Date**: 2026-10-24
+* **Decision**: Adopt a two-tier semantic scope extractor using Tree-sitter for in-memory context extraction and external symbol resolution:
+  1. **Method + Class Declaration Scope Boundary**:
+     - When an accused line is inside a class method or member function, Tree-sitter extracts the method body, its decorators/annotations, and prefixes it with the parent class declaration signature (e.g. `class PaymentService:`).
+     - Bypasses swallowing the full class body, eliminating token bloat from sibling methods while preserving class-level typing and naming context.
+  2. **Smart Fallback for Top-Level Code & Parse Errors**:
+     - If the accused line resides outside of any function/class definition (module-level scripts, global config), or if a syntax parse error occurs, the extractor falls back gracefully to a bounded $\pm 25$ line window centered on the target line.
+  3. **Targeted External Symbol Extraction (`read_external_symbol`)**:
+     - When inspecting non-PR dependencies via GitHub API, Tree-sitter parses the external file in memory and extracts strictly the target function or class definition matching `symbol_name`, rather than dumping full 500+ line external files into the Defender's context.
+     - Strictly enforced by a circuit breaker (maximum 2 external files per PR review).
+* **Alternatives Considered**:
+  1. *Full Class Body Extraction*: Rejected; bloated context windows on 500+ line classes and increased token costs.
+  2. *Bare Method Body (No Class Context)*: Rejected; stripped class identity and member context, confusing models regarding `self`/`this` properties.
+  3. *Returning Full External Files*: Rejected; flooded prompts with unrelated helpers from shared modules.
+* **Rationale**:
+  - Delivers high-precision context to the Defender agent in $< 1$ms with 0 token waste.
+
