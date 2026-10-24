@@ -6,8 +6,8 @@ from src.pr_sentinel.models.blackboard import (
     JudgeRecord,
     PRMetadata,
 )
-from src.pr_sentinel.phase1.gate import evaluate_completion_gate
-from src.pr_sentinel.phase2.reconcile import reconcile_commit_update
+from src.pr_sentinel.gate.completion_gate import evaluate_completion_gate
+from src.pr_sentinel.layers.layer5_delivery import reconcile_commit_update
 
 
 def test_completion_gate_passes_when_all_invariants_hold():

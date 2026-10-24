@@ -2,22 +2,25 @@ from typing import Callable
 from src.pr_sentinel.adapters.scope import get_enclosing_scope
 from src.pr_sentinel.llm.client import LLMClient
 from src.pr_sentinel.models.blackboard import BlackBoard
-from src.pr_sentinel.phase1.agents.reviewer import review_file_diff
-from src.pr_sentinel.phase1.agents.defender import defend_finding
-from src.pr_sentinel.phase1.agents.judge import judge_finding
+from src.pr_sentinel.layers.layer2_reviewer import review_file_diff
+from src.pr_sentinel.layers.layer3_defender import defend_finding
+from src.pr_sentinel.layers.layer4_judge import judge_finding
 
 
-def run_phase1_pipeline(
+def run_pipeline(
     blackboard: BlackBoard,
     llm_client: LLMClient,
     file_fetcher: Callable[[str], str | None] | None = None,
 ) -> BlackBoard:
     """
-    Phase 1 Adversarial Pipeline:
-    Executes Reviewer (Prosecutor) -> Defender (Author) -> Judge (Arbiter) across all PENDING files.
+    Executes the Adversarial Review Pipeline across all PENDING files on the Blackboard:
+    1. Layer 2: Reviewer (Prosecutor) generates accusations -> NEEDS_DEFENSE.
+    2. Layer 3: Defender (Author) cross-examines with pre-injected Tree-sitter scope -> CONCEDE / REFUTE.
+    3. Layer 4: Judge (Arbiter) evaluates under Silent Bias -> CONFIRMED / DROPPED.
+    4. Transitions file status to HAS_FINDINGS or VERIFIED_CLEAN.
     """
     for file_rec in blackboard.pending_files:
-        # 1. Reviewer proposes findings on diff additions
+        # Layer 2: Reviewer
         proposed_findings = review_file_diff(
             llm_client=llm_client,
             file_path=file_rec.path,
@@ -26,7 +29,7 @@ def run_phase1_pipeline(
         )
         file_rec.findings.extend(proposed_findings)
 
-        # 2. Process all findings requiring defense
+        # Process findings needing defense
         for finding in file_rec.findings:
             if finding.final_status != "NEEDS_DEFENSE":
                 continue
@@ -39,7 +42,7 @@ def run_phase1_pipeline(
             )
             finding.scope_snippet = scope_snippet
 
-            # Layer 3: Defender evaluates accusation
+            # Layer 3: Defender
             defense_rec = defend_finding(
                 llm_client=llm_client,
                 finding=finding,
@@ -48,10 +51,9 @@ def run_phase1_pipeline(
             finding.defense = defense_rec
 
             if defense_rec.status == "CONCEDED":
-                # Conceded by author advocate -> CONFIRMED
                 finding.final_status = "CONFIRMED"
             else:
-                # Layer 4: Judge adjudicates disputed finding
+                # Layer 4: Judge
                 judge_rec = judge_finding(
                     llm_client=llm_client,
                     finding=finding,
@@ -66,7 +68,6 @@ def run_phase1_pipeline(
                 else:
                     finding.final_status = "DROPPED"
 
-        # 3. Transition file review_status
         has_confirmed = any(f.final_status == "CONFIRMED" for f in file_rec.findings)
         file_rec.review_status = "HAS_FINDINGS" if has_confirmed else "VERIFIED_CLEAN"
 

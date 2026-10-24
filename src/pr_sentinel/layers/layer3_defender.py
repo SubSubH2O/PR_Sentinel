@@ -1,6 +1,9 @@
-from typing import Any
+from typing import Any, Callable
+from src.pr_sentinel.adapters.scope import extract_symbol_definition
 from src.pr_sentinel.llm.client import LLMClient
 from src.pr_sentinel.models.blackboard import DefenseRecord, FindingRecord
+
+MAX_EXTERNAL_FILES = 2
 
 DEFENDER_SYSTEM_PROMPT = """You are the Code Defense Advocate representing the PR author.
 An adversarial reviewer has accused a line of code of having a defect.
@@ -20,13 +23,53 @@ You must state your evidence and reasoning in "rebuttal" BEFORE deciding "status
 """
 
 
+def read_external_symbol(
+    module_path: str,
+    symbol_name: str,
+    file_fetcher: Callable[[str], str | None],
+    session_state: dict[str, Any],
+) -> dict[str, Any]:
+    """
+    Defender Tool: Fetches an external dependency file and extracts strictly the target symbol definition.
+    Enforces a hard circuit breaker of MAX_EXTERNAL_FILES per PR review run.
+    """
+    fetched_files: list[str] = session_state.setdefault("external_files_fetched", [])
+
+    if module_path not in fetched_files:
+        if len(fetched_files) >= MAX_EXTERNAL_FILES:
+            return {
+                "status": "error",
+                "message": f"Circuit breaker tripped: Maximum {MAX_EXTERNAL_FILES} external files allowed per PR review.",
+                "file": module_path,
+                "symbol": symbol_name,
+            }
+        fetched_files.append(module_path)
+
+    content = file_fetcher(module_path)
+    if content is None:
+        return {
+            "status": "error",
+            "message": f"Could not retrieve external file: {module_path}",
+            "file": module_path,
+            "symbol": symbol_name,
+        }
+
+    symbol_code = extract_symbol_definition(module_path, content, symbol_name)
+    return {
+        "status": "success",
+        "file": module_path,
+        "symbol": symbol_name,
+        "code": symbol_code,
+    }
+
+
 def defend_finding(
     llm_client: LLMClient,
     finding: FindingRecord,
     scope_snippet: str,
 ) -> DefenseRecord:
     """
-    Layer 3 Defender (Author Agent):
+    Layer 3: Defender (Author Agent)
     Evaluates the accusation using the pre-injected Tree-sitter AST scope and returns a DefenseRecord.
     """
     user_prompt = f"""File: {finding.file}

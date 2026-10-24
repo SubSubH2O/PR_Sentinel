@@ -2,7 +2,7 @@ from src.pr_sentinel.adapters.scope import (
     get_enclosing_scope,
     extract_symbol_definition,
 )
-from src.pr_sentinel.phase1.tools.external_symbol import read_external_symbol
+from src.pr_sentinel.layers.layer3_defender import read_external_symbol
 
 
 def test_python_standalone_function_scope():

@@ -4,7 +4,7 @@ from src.pr_sentinel.models.blackboard import (
     FindingRecord,
     PRMetadata,
 )
-from src.pr_sentinel.phase2.renderer import (
+from src.pr_sentinel.layers.layer5_delivery import (
     render_pr_summary,
     compute_commit_status,
     compute_verdict,

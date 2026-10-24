@@ -28,7 +28,7 @@ def judge_finding(
     defense_rebuttal: str,
 ) -> JudgeRecord:
     """
-    Layer 4 Judge (Arbiter Tribunal):
+    Layer 4: Judge (Arbiter Tribunal)
     Impartially evaluates accusation vs. rebuttal under Silent Bias. Returns JudgeRecord.
     """
     user_prompt = f"""File: {finding.file}

@@ -1,4 +1,6 @@
-from src.pr_sentinel.models.blackboard import BlackBoard
+from typing import Any
+from src.pr_sentinel.models.blackboard import BlackBoard, PRMetadata
+from src.pr_sentinel.layers.layer1_triage import compute_diff_hash, run_layer1_triage
 
 
 def compute_verdict(blackboard: BlackBoard) -> str:
@@ -14,6 +16,7 @@ def compute_verdict(blackboard: BlackBoard) -> str:
 
 def render_pr_summary(blackboard: BlackBoard) -> str:
     """
+    Layer 5: Delivery & Reporting
     Renders a clean, minimal Markdown summary:
     - If all files are clean: a single clean line.
     - If any file has warnings: a concise point-form list of findings and fixes.
@@ -59,3 +62,41 @@ def compute_commit_status(blackboard: BlackBoard) -> dict[str, str]:
         "context": "pr-sentinel/review",
         "description": desc,
     }
+
+
+def reconcile_commit_update(
+    previous_bb: BlackBoard | None,
+    current_meta: PRMetadata,
+    raw_files: list[dict[str, Any]],
+) -> BlackBoard:
+    """
+    Multi-Commit Reconciliation & Diff-Hash Caching:
+    1. If a file's diff hash matches previous commit, reuses cached review results (0 LLM calls).
+    2. If a file is new or touched, runs Layer 1 triage and resets status to PENDING for fresh review.
+    3. Preserves global findings (e.g. Git history leaks).
+    """
+    new_bb = BlackBoard(meta=current_meta)
+
+    if previous_bb:
+        new_bb.global_findings = list(previous_bb.global_findings)
+
+    files_to_triage: list[dict[str, Any]] = []
+
+    for file_info in raw_files:
+        path = file_info.get("filename") or file_info.get("path", "")
+        patch = file_info.get("patch") or file_info.get("diff", "")
+        current_diff_hash = compute_diff_hash(path, patch)
+
+        # Check for cache hit from previous run
+        if previous_bb and path in previous_bb.files:
+            cached_file = previous_bb.files[path]
+            if cached_file.diff_hash == current_diff_hash:
+                new_bb.files[path] = cached_file.model_copy(deep=True)
+                continue
+
+        files_to_triage.append(file_info)
+
+    if files_to_triage:
+        run_layer1_triage(new_bb, files_to_triage)
+
+    return new_bb

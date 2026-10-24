@@ -7,8 +7,6 @@ from typing import Any
 
 from src.pr_sentinel.models.blackboard import BlackBoard, FileRecord, FindingRecord
 
-
-# File Skip Rules
 DOC_EXTENSIONS = {".md", ".markdown", ".txt", ".rst", ".adoc"}
 DOC_PATHS = {"docs/", "documentation/", "licenses/", "license"}
 
@@ -62,19 +60,15 @@ def should_skip_file(path: str) -> tuple[bool, str]:
     filename = os.path.basename(lower_path)
     _, ext = os.path.splitext(lower_path)
 
-    # 1. Lockfiles
     if filename in LOCKFILE_NAMES:
         return True, "lockfile"
 
-    # 2. Documentation
     if ext in DOC_EXTENSIONS or any(lower_path.startswith(dp) for dp in DOC_PATHS) or filename in DOC_PATHS:
         return True, "documentation"
 
-    # 3. Static Assets & Media
     if ext in ASSET_EXTENSIONS:
         return True, "asset"
 
-    # 4. Build or Minified Artifacts
     if filename.endswith(".min.js") or filename.endswith(".min.css") or any(b in ("/" + lower_path) for b in BUILD_OR_VENDORED_PARTS):
         return True, "build_or_vendored"
 
@@ -88,10 +82,7 @@ def compute_diff_hash(path: str, diff: str) -> str:
 
 
 def redact_secrets_in_text(text: str, raw_secrets: list[str]) -> str:
-    """
-    Safely replaces raw secrets with [REDACTED] in memory.
-    Sorts descending by length to avoid partial substring redactions.
-    """
+    """Safely replaces raw secrets with [REDACTED] in memory."""
     if not text or not raw_secrets:
         return text
 
@@ -103,10 +94,7 @@ def redact_secrets_in_text(text: str, raw_secrets: list[str]) -> str:
 
 
 def scan_secrets_with_gitleaks(diff_text: str) -> list[dict[str, Any]]:
-    """
-    Scans a unified diff via Gitleaks CLI pipe mode.
-    Returns structured secret findings, or an empty list if clean or unavailable.
-    """
+    """Scans a unified diff via Gitleaks CLI pipe mode."""
     if not diff_text or not diff_text.strip():
         return []
 
@@ -124,7 +112,6 @@ def scan_secrets_with_gitleaks(diff_text: str) -> list[dict[str, Any]]:
             text=True,
             timeout=10,
         )
-        # Gitleaks returns 1 when leaks are found, 0 when clean
         if proc.returncode in (0, 1) and proc.stdout.strip():
             try:
                 results = json.loads(proc.stdout)
@@ -138,7 +125,7 @@ def scan_secrets_with_gitleaks(diff_text: str) -> list[dict[str, Any]]:
 
 def run_layer1_triage(blackboard: BlackBoard, raw_files: list[dict[str, Any]]) -> BlackBoard:
     """
-    Layer 1 Deterministic Triage:
+    Layer 1: Deterministic Triage (< 30ms)
     1. Populates blackboard.files with FileRecord.
     2. Identifies skipped files (docs, lockfiles, assets).
     3. Scans non-skipped diff additions with Gitleaks.
@@ -164,7 +151,6 @@ def run_layer1_triage(blackboard: BlackBoard, raw_files: list[dict[str, Any]]) -
             findings=[],
         )
 
-        # Non-skipped files undergo deterministic secret scanning
         if not is_skipped and patch:
             secret_matches = scan_secrets_with_gitleaks(patch)
             raw_secrets_to_redact = []

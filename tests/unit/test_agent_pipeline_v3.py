@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock
 from src.pr_sentinel.models.blackboard import BlackBoard, FileRecord, PRMetadata
-from src.pr_sentinel.phase1.runner import run_phase1_pipeline
+from src.pr_sentinel.pipeline import run_pipeline as run_phase1_pipeline
 
 
 def test_pipeline_clean_file_transitions_to_verified_clean():

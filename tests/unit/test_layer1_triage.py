@@ -1,5 +1,5 @@
 from src.pr_sentinel.models.blackboard import BlackBoard, PRMetadata
-from src.pr_sentinel.phase0.triage import (
+from src.pr_sentinel.layers.layer1_triage import (
     should_skip_file,
     compute_diff_hash,
     redact_secrets_in_text,

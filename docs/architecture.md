@@ -157,11 +157,16 @@ PR_Sentinel/
 ├── src/
 │   └── pr_sentinel/
 │       ├── adapters/         # Tree-sitter multi-language adapters (enclosing scope extractor)
-│       ├── llm/              # Ollama client, structured JSON callers (Reviewer, Defender, Judge)
+│       ├── gate/             # Completion gate (invariants & verification)
+│       ├── layers/           # 5-layer pipeline:
+│       │   ├── layer1_triage.py    # Deterministic triage & Gitleaks secret scanner
+│       │   ├── layer2_reviewer.py  # Reviewer agent (finding extraction)
+│       │   ├── layer3_defender.py  # Defender agent (with read_external_symbol tool)
+│       │   ├── layer4_judge.py     # Judge agent (tribunal adjudication)
+│       │   └── layer5_delivery.py  # Diff-hash cache reconciliation, renderer, commit status
+│       ├── llm/              # Ollama client, structured JSON callers
 │       ├── models/           # Pydantic v2 models (BlackBoard, FileRecord, FindingRecord)
-│       ├── phase0/           # Layer 1 deterministic triage & Gitleaks secret scanner
-│       ├── phase1/           # Adversarial Pipeline: Reviewer, Defender, Judge, Completion Gate
-│       ├── phase2/           # Diff-hash cache, reconciliation, renderer, and commenter
+│       ├── pipeline.py       # Orchestration pipeline connecting layers
 │       └── server/           # FastAPI app, HMAC security, and GitHub REST API client
 ├── scripts/
 │   ├── run_benchmark_100.py  # Benchmark evaluation runner

@@ -40,7 +40,7 @@ def review_file_diff(
     full_content: str = "",
 ) -> list[FindingRecord]:
     """
-    Layer 2 Reviewer (Prosecutor):
+    Layer 2: Reviewer (Prosecutor Agent)
     Scans a non-skipped file diff for runtime defects and returns candidate findings with status NEEDS_DEFENSE.
     """
     if not diff or not diff.strip():
