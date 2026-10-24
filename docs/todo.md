@@ -18,11 +18,11 @@
 - [x] Implement targeted external import fetcher (`read_external_symbol`) via GitHub API with strict circuit breaker (max 2 files).
 - [x] Unit tests for Python, TypeScript, Go, and Rust enclosing scope extraction (`test_scope_extractor.py`).
 
-## Milestone 4: Layer 2 (Reviewer), Layer 3 (Defender), & Layer 4 (Judge) Agents
-- [ ] Design Reviewer (Prosecutor) prompt: focus on semantic runtime errors, async bugs, and invariants; outputs structured `NEEDS_DEFENSE` candidate findings.
-- [ ] Design Defender (Author) prompt: receives pre-injected AST scope; outputs `CONCEDE` or `REFUTE` with concrete evidence.
-- [ ] Design Judge (Arbiter) prompt: enforces Silent Bias on uncertainty (unsure = `DROP`); outputs `KEEP` (with 1-sentence actionable fix) or `DROP`.
-- [ ] Unit tests for multi-party adjudication with mocked LLM responses.
+## Milestone 4: Layer 2 (Reviewer), Layer 3 (Defender), & Layer 4 (Judge) Agents (Complete)
+- [x] Design Reviewer (Prosecutor) prompt: focus on semantic runtime errors, async bugs, and invariants; outputs structured `NEEDS_DEFENSE` candidate findings.
+- [x] Design Defender (Author) prompt: receives pre-injected AST scope; outputs `CONCEDE` or `REFUTE` with concrete evidence.
+- [x] Design Judge (Arbiter) prompt: enforces Silent Bias on uncertainty (unsure = `DROP`); outputs `KEEP` (with 1-sentence actionable fix) or `DROP`.
+- [x] Unit tests for multi-party adjudication with mocked LLM responses (`test_agent_pipeline_v3.py`).
 
 ## Milestone 5: Deterministic Completion Gate & Multi-Commit Diff Caching
 - [ ] Implement v3 Completion Gate: assert all files $\ne$ `PENDING` and zero findings remain in `NEEDS_DEFENSE`.

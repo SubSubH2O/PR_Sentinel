@@ -1,0 +1,59 @@
+from typing import Any
+from src.pr_sentinel.llm.client import LLMClient
+from src.pr_sentinel.models.blackboard import DefenseRecord, FindingRecord
+
+DEFENDER_SYSTEM_PROMPT = """You are the Code Defense Advocate representing the PR author.
+An adversarial reviewer has accused a line of code of having a defect.
+
+Your job is to rigorously inspect the provided enclosing code scope to determine if the accusation is valid:
+1. Look for defensive guards: early returns (e.g. `if not user: return`), null checks, default values, or try/except blocks.
+2. Check type signatures or decorators that enforce validation before this code executes.
+3. If the code is actually safe and the reviewer missed the guard, REFUTE the accusation with concrete evidence.
+4. If the code is genuinely broken and unprotected, be honest and CONCEDE the defect. Do NOT invent fake excuses.
+
+SCHEMA CHAIN-OF-THOUGHT (OUTPUT FORMAT):
+You must state your evidence and reasoning in "rebuttal" BEFORE deciding "status":
+{
+  "rebuttal": "<Detailed explanation citing specific line numbers, guard clauses, or why the code is safe/defective>",
+  "status": "REFUTED" | "CONCEDED"
+}
+"""
+
+
+def defend_finding(
+    llm_client: LLMClient,
+    finding: FindingRecord,
+    scope_snippet: str,
+) -> DefenseRecord:
+    """
+    Layer 3 Defender (Author Agent):
+    Evaluates the accusation using the pre-injected Tree-sitter AST scope and returns a DefenseRecord.
+    """
+    user_prompt = f"""File: {finding.file}
+Accused Line: {finding.line}
+Category: {finding.category}
+Accusation: {finding.accusation}
+
+Enclosing Code Scope:
+```
+{scope_snippet}
+```
+
+Can you defend this code against the accusation?
+"""
+    messages = [
+        {"role": "system", "content": DEFENDER_SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
+
+    response = llm_client.chat_json(messages)
+
+    status_str = response.get("status", "CONCEDED").upper()
+    status = "REFUTED" if status_str == "REFUTED" else "CONCEDED"
+    rebuttal = response.get("rebuttal") or "Evaluation complete."
+
+    return DefenseRecord(
+        rebuttal=rebuttal,
+        status=status,
+        external_files_inspected=[],
+    )

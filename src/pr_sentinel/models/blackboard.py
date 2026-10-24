@@ -28,6 +28,7 @@ class FindingRecord(BaseModel):
     scope_snippet: str = ""
     defense: DefenseRecord | None = None
     judge: JudgeRecord | None = None
+    actionable_fix: str | None = None
     final_status: Literal["NEEDS_DEFENSE", "CONFIRMED", "DROPPED"] = "NEEDS_DEFENSE"
 
 
