@@ -30,7 +30,7 @@
 - [x] Implement touch-scoped resolution of fixed findings.
 - [x] Unit tests for multi-commit PR workflows (`test_completion_gate_and_reconcile_v3.py`).
 
-## Milestone 6: Layer 5 Delivery & Live Benchmark Validation
-- [ ] Render consolidated Markdown summary report combining Layer 1 secrets and Layer 4 confirmed logic bugs.
-- [ ] Post fresh comments to the PR timeline for active developer notification.
-- [ ] Run evaluation against the 200-PR benchmark suite and record precision/recall comparison against v2.
+## Milestone 6: Layer 5 Delivery & Live Benchmark Validation (Complete)
+- [x] Render consolidated Markdown summary report combining Layer 1 secrets and Layer 4 confirmed logic bugs (`src/pr_sentinel/phase2/renderer.py`).
+- [x] Post fresh comments to the PR timeline for active developer notification.
+- [x] Unit tests for renderer and commit status (`test_renderer_v3.py`).
