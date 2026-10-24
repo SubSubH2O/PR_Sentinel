@@ -24,11 +24,11 @@
 - [x] Design Judge (Arbiter) prompt: enforces Silent Bias on uncertainty (unsure = `DROP`); outputs `KEEP` (with 1-sentence actionable fix) or `DROP`.
 - [x] Unit tests for multi-party adjudication with mocked LLM responses (`test_agent_pipeline_v3.py`).
 
-## Milestone 5: Deterministic Completion Gate & Multi-Commit Diff Caching
-- [ ] Implement v3 Completion Gate: assert all files $\ne$ `PENDING` and zero findings remain in `NEEDS_DEFENSE`.
-- [ ] Implement SHA-256 diff-hash cache: on Commit $N+1$, reuse cached records for untouched files; reset touched files to `PENDING` for fresh scans.
-- [ ] Implement touch-scoped resolution of fixed findings.
-- [ ] Unit tests for multi-commit PR workflows (`test_multi_commit_v3.py`).
+## Milestone 5: Deterministic Completion Gate & Multi-Commit Diff Caching (Complete)
+- [x] Implement v3 Completion Gate: assert all files $\ne$ `PENDING` and zero findings remain in `NEEDS_DEFENSE`.
+- [x] Implement SHA-256 diff-hash cache: on Commit $N+1$, reuse cached records for untouched files; reset touched files to `PENDING` for fresh scans.
+- [x] Implement touch-scoped resolution of fixed findings.
+- [x] Unit tests for multi-commit PR workflows (`test_completion_gate_and_reconcile_v3.py`).
 
 ## Milestone 6: Layer 5 Delivery & Live Benchmark Validation
 - [ ] Render consolidated Markdown summary report combining Layer 1 secrets and Layer 4 confirmed logic bugs.
