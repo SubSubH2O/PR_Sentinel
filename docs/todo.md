@@ -30,7 +30,10 @@
 - [x] Implement touch-scoped resolution of fixed findings.
 - [x] Unit tests for multi-commit PR workflows (`test_completion_gate_and_reconcile_v3.py`).
 
-## Milestone 6: Layer 5 Delivery & Live Benchmark Validation (Complete)
-- [x] Render consolidated Markdown summary report combining Layer 1 secrets and Layer 4 confirmed logic bugs (`src/pr_sentinel/phase2/renderer.py`).
-- [x] Post fresh comments to the PR timeline for active developer notification.
+## Milestone 6: Layer 5 Delivery & Benchmark Evaluation (In Progress)
+- [x] Reorganize codebase into clean `layers/` and `gate/` packages matching the 5-layer architecture.
+- [x] Render consolidated Markdown summary report combining Layer 1 secrets and Layer 4 confirmed logic bugs (`src/pr_sentinel/layers/layer5_delivery.py`).
+- [x] Binary status delivery: single-line clean report or bullet-pointed warning with 1-line actionable fixes.
 - [x] Unit tests for renderer and commit status (`test_renderer_v3.py`).
+- [ ] Run benchmark evaluation smoke test on 5 holdout PRs (`scripts/eval_benchmark.py --limit 5`).
+- [ ] Run full 100-PR benchmark evaluation and compare metrics against legacy baseline.
