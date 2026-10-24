@@ -35,5 +35,5 @@
 - [x] Render consolidated Markdown summary report combining Layer 1 secrets and Layer 4 confirmed logic bugs (`src/pr_sentinel/layers/layer5_delivery.py`).
 - [x] Binary status delivery: single-line clean report or bullet-pointed warning with 1-line actionable fixes.
 - [x] Unit tests for renderer and commit status (`test_renderer_v3.py`).
-- [ ] Run benchmark evaluation smoke test on 5 holdout PRs (`scripts/eval_benchmark.py --limit 5`).
+- [x] Run benchmark evaluation smoke test on 5 holdout PRs (`scripts/eval_benchmark.py --limit 5` -> 100% accuracy, 9.3s avg latency).
 - [ ] Run full 100-PR benchmark evaluation and compare metrics against legacy baseline.
