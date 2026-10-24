@@ -1,10 +1,10 @@
 # PR Sentinel — v3 Implementation Roadmap
 
-## Milestone 1: Pydantic v3 Blackboard State Models
-- [ ] Define `FindingRecord` with status lifecycle (`NEEDS_DEFENSE`, `CONFIRMED`, `DROPPED`) and evaluation fields (`accusation`, `defense`, `judge`, `actionable_fix`).
-- [ ] Define `FileRecord` tracking `diff_hash`, `review_status` (`PENDING`, `VERIFIED_CLEAN`, `HAS_FINDINGS`, `SKIPPED`), `skip_reason`, and nested `findings`.
-- [ ] Define top-level `BlackBoard` model with `files: dict[str, FileRecord]` and `global_findings: list[FindingRecord]`.
-- [ ] Add unit tests verifying serialization, JSON dumping, and state transitions (`test_blackboard_v3.py`).
+## Milestone 1: Pydantic v3 Blackboard State Models (Complete)
+- [x] Define `FindingRecord` with status lifecycle (`NEEDS_DEFENSE`, `CONFIRMED`, `DROPPED`) and evaluation fields (`accusation`, `defense`, `judge`, `actionable_fix`).
+- [x] Define `FileRecord` tracking `diff_hash`, `review_status` (`PENDING`, `VERIFIED_CLEAN`, `HAS_FINDINGS`, `SKIPPED`), `skip_reason`, and nested `findings`.
+- [x] Define top-level `BlackBoard` model with `files: dict[str, FileRecord]` and `global_findings: list[FindingRecord]`.
+- [x] Add unit tests verifying serialization, JSON dumping, and state transitions (`test_blackboard_v3.py`).
 
 ## Milestone 2: Layer 1 Deterministic Triage & File Skipping
 - [ ] Refactor Phase 0 triage: retain native Gitleaks scanning with pre-LLM diff redaction.
