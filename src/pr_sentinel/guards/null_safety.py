@@ -131,7 +131,44 @@ def verify_null_dereference(
         )
         return False, "receiver_mismatch"
 
-    # 7. Check if dereference is enclosed in an ancestor guard
+    # 7. Check if variable is a function/method/lambda parameter (caller input speculation)
+    # A PR diff cannot prove an external caller passes null unless explicitly passed in the diff.
+    if variable_name:
+        is_param = False
+
+        def check_param(n: Node):
+            nonlocal is_param
+            if (
+                n.type in ("identifier", "name")
+                and source_bytes[n.start_byte : n.end_byte].decode("utf-8", errors="replace")
+                == variable_name
+            ):
+                curr = n.parent
+                while curr:
+                    if curr.type in ("parameters", "formal_parameters", "parameter_list"):
+                        is_param = True
+                        return
+                    if curr.type in (
+                        "formal_parameter",
+                        "required_parameter",
+                        "parameter",
+                        "parameter_declaration",
+                        "optional_parameter",
+                    ):
+                        is_param = True
+                        return
+                    curr = curr.parent
+            for c in n.children:
+                check_param(c)
+
+        check_param(tree.root_node)
+        if is_param:
+            logger.info(
+                f"[NullSafetyGuard] Dropped {file_path}:{dereference_line}: '{variable_name}' is a parameter; diff does not prove caller passes null"
+            )
+            return False, "unproven_parameter"
+
+    # 8. Check if dereference is enclosed in an ancestor guard
     curr = matching_node.parent
     while curr:
         if curr.type in ("if_statement", "if_clause"):

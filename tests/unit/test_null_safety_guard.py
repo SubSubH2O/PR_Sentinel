@@ -122,3 +122,21 @@ def test_fail_closed_on_unsupported_language():
     )
     assert not valid
     assert reason == "no_ast"
+
+
+def test_negative_caller_parameter_unproven_null():
+    """Accessing properties on function parameters without evidence of null must be dropped."""
+    code = """export function sumBy(xs, key) {
+  if (!Array.isArray(xs)) throw new TypeError('xs must be array');
+  return xs.reduce((a, x) => a + x[key], 0);
+}"""
+    valid, reason = verify_null_dereference(
+        file_path="src/scheduler/helpers.js",
+        file_content=code,
+        variable_name="x",
+        dereference_line=3,
+        diff_lines={1, 2, 3, 4},
+    )
+    assert not valid
+    assert reason == "unproven_parameter"
+

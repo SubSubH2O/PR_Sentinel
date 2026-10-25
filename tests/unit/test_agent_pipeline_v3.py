@@ -130,7 +130,7 @@ def test_pipeline_refuted_but_kept_by_judge():
     bb = BlackBoard(meta=PRMetadata(pr_id=4, commit_sha="sha4"))
     bb.files["calc.py"] = FileRecord(
         path="calc.py",
-        diff="@@ -1 +1 @@\n+result = 100 / divisor",
+        diff="@@ -2,0 +2,1 @@\n+    result = 100 / divisor\n",
         full_content="def compute(divisor):\n    result = 100 / divisor\n    return result\n",
         review_status="PENDING",
     )

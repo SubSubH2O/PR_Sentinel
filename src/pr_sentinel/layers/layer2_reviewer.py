@@ -72,6 +72,11 @@ def review_file_diff(
     if not diff or not diff.strip():
         return []
 
+    diff_lines = parse_diff_added_lines(diff)
+    if not diff_lines:
+        logger.info(f"🔍 [Reviewer] {file_path}: 0 added lines in diff (deletion-only) -> skipping scan")
+        return []
+
     user_prompt = f"""File: {file_path}
 
 Diff:
@@ -89,19 +94,34 @@ Diff:
     if not isinstance(raw_findings, list):
         return []
 
-    diff_lines = parse_diff_added_lines(diff)
     results: list[FindingRecord] = []
     for i, item in enumerate(raw_findings):
-        line = item.get("line") or 1
+        line = int(item.get("line") or 1)
         category = item.get("category") or "runtime_error"
         accusation = item.get("accusation") or "Potential defect detected"
         variable_name = item.get("variable_name")
         deref_line_raw = item.get("dereference_line")
         deref_line = int(deref_line_raw) if deref_line_raw and str(deref_line_raw).isdigit() else None
 
-        # Deterministic Guard: Filter speculative null-safety findings
-        is_null_accusation = any(k in accusation.lower() for k in ("null", "none", "nil", "undefined"))
-        if is_null_accusation:
+        # Guard: Finding line must be an addition in the unified diff
+        if line not in diff_lines:
+            logger.info(f"🛡️ [Reviewer] Dropped finding on {file_path}:{line}: line is not an addition in diff")
+            continue
+
+        # Deterministic Guard: Filter speculative null/type dereference findings
+        DEREF_KEYWORDS = (
+            "null",
+            "none",
+            "nil",
+            "undefined",
+            "object",
+            "typeerror",
+            "dereference",
+            "member",
+            "property",
+        )
+        is_deref_accusation = any(k in accusation.lower() for k in DEREF_KEYWORDS)
+        if is_deref_accusation:
             valid, drop_reason = verify_null_dereference(
                 file_path=file_path,
                 file_content=full_content,

@@ -61,7 +61,12 @@
      - If the receiver does not match (e.g. `System.getenv(...)` where the receiver is `System` rather than the assigned constant), the finding is dropped (`reason=receiver_mismatch`).
   4. **Ancestor Guard Check**:
      - Verify that the dereference node is not enclosed in an ancestor guard (e.g. `if (v != null)`). If enclosed in a guard check, drop it (`reason=guarded_by_check`).
-  5. **Fail-Closed on Unsupported Grammars**:
+  5. **Caller-Parameter Speculation Filter**:
+     - If the accused variable is a function/method/lambda parameter and was not assigned `null` in the diff, drop the accusation (`reason=unproven_parameter`). Reviewers must not demand pedantic defensive guards against hypothetical callers.
+  6. **Empty-Diff Fast-Path & Addition-Only Line Enforcement**:
+     - If a diff contains zero added lines (`+`) (pure deletion or cleanup), skip LLM review immediately and return clean.
+     - Automatically discard any finding whose line number is not an addition (`+`) in the unified diff.
+  7. **Fail-Closed on Unsupported Grammars**:
      - If an AST parser is unavailable or a syntax error touches `dereference_line`, fail-closed for null-safety findings (drop the finding) to maintain zero noise.
 * **Alternatives Considered**:
   1. *Prompt-Only Negative Constraints ("NEVER flag assigning null to a variable")*: Rejected; 7B models suffer from negative constraint blindness and speculate about unseen downstream crashes outside the PR.
