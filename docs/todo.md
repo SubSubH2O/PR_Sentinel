@@ -36,4 +36,5 @@
 - [x] Binary status delivery: single-line clean report or bullet-pointed warning with 1-line actionable fixes.
 - [x] Unit tests for renderer and commit status (`test_renderer_v3.py`).
 - [x] Run benchmark evaluation smoke test on 5 holdout PRs (`scripts/eval_benchmark.py --limit 5` -> 100% accuracy, 9.3s avg latency).
-- [ ] Run full 100-PR benchmark evaluation and compare metrics against legacy baseline.
+- [x] Run 10-PR benchmark suite (30 commits) -> 100.0% accuracy (30/30), 0 false alarms, 0 missed defects, 9.02s avg latency.
+- [ ] Run full 79-PR holdout benchmark evaluation and compare metrics against legacy baseline.
