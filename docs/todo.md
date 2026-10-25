@@ -39,9 +39,9 @@
 - [x] Run 10-PR benchmark suite (30 commits) -> 100.0% accuracy (30/30), 0 false alarms, 0 missed defects, 9.02s avg latency.
 - [x] Run full 79-PR holdout benchmark evaluation (219 commits) -> 84.0% accuracy (184/219), 89.7% clean precision, 77.7% recall, 11.41s avg latency.
 
-## Milestone 7: FastAPI Webhook Server & GitHub Integration (Upcoming)
-- [ ] Implement `src/pr_sentinel/server/app.py`: FastAPI server with async lifecycle.
-- [ ] Implement HMAC-SHA256 signature validator (`X-Hub-Signature-256`).
-- [ ] Implement GitHub REST client (`fetch_commit_files`, `post_review_comment`, `set_commit_status`).
-- [ ] Wire webhook event payload `pull_request` -> `reconcile_commit_update` -> `run_pipeline` -> `render_pr_summary`.
-- [ ] Add unit and end-to-end integration tests for webhook delivery (`tests/unit/test_webhook_server.py`).
+## Milestone 7: FastAPI Webhook Server & GitHub Integration (Complete)
+- [x] Implement `src/pr_sentinel/server/app.py`: FastAPI server with async lifecycle and 202 Accepted BackgroundTasks.
+- [x] Implement HMAC-SHA256 signature validator (`X-Hub-Signature-256`) with timing-safe comparison in `src/pr_sentinel/server/security.py`.
+- [x] Implement async GitHub REST client (`fetch_pull_request_files`, `fetch_file_content`, `post_comment`, `set_commit_status`) in `src/pr_sentinel/server/github.py`.
+- [x] Wire webhook event payload `pull_request` -> `reconcile_commit_update` -> `run_pipeline` -> `render_pr_summary` -> post comment and commit status check.
+- [x] Add unit and integration tests for webhook delivery (`tests/unit/test_webhook_server.py` - 6/6 tests passing).
