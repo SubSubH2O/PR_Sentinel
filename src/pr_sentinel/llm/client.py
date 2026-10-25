@@ -24,7 +24,7 @@ class LLMClient:
         max_retries: int = 2,
     ):
         self.base_url = (base_url or os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")).rstrip("/")
-        self.model = model or os.getenv("LLM_MODEL", "qwen2.5-coder:7b-instruct-q3_K_M")
+        self.model = model or os.getenv("LLM_MODEL", "qwen2.5-coder:7b")
         self.api_key = api_key or os.getenv("LLM_API_KEY", "ollama")
         self.timeout = timeout
         self.max_retries = max_retries

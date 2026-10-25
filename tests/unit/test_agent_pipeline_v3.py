@@ -31,7 +31,7 @@ def test_pipeline_conceded_finding_becomes_confirmed():
     bb = BlackBoard(meta=PRMetadata(pr_id=2, commit_sha="sha2"))
     bb.files["user.py"] = FileRecord(
         path="user.py",
-        diff="@@ -5 +5 @@\n+def get_user(uid): return db.find(uid).name",
+        diff="@@ -1,1 +1,2 @@\n+def get_user(uid):\n+    return db.find(uid).name\n",
         full_content="def get_user(uid):\n    return db.find(uid).name\n",
         review_status="PENDING",
     )
@@ -46,6 +46,8 @@ def test_pipeline_conceded_finding_becomes_confirmed():
                     "line": 2,
                     "category": "runtime_error",
                     "accusation": "db.find(uid) could return None causing AttributeError",
+                    "variable_name": None,
+                    "dereference_line": 2,
                 }
             ]
         },
@@ -72,7 +74,7 @@ def test_pipeline_refuted_and_dropped_by_judge():
     bb = BlackBoard(meta=PRMetadata(pr_id=3, commit_sha="sha3"))
     bb.files["auth.py"] = FileRecord(
         path="auth.py",
-        diff="@@ -10 +10 @@\n+user = get_current_user()\n+return user.id",
+        diff="@@ -4,0 +5,2 @@\n+    user = get_current_user()\n+    return user.id\n",
         full_content="""def get_current_user():
     return User("admin")
 
@@ -94,6 +96,8 @@ def route():
                     "line": 6,
                     "category": "runtime_error",
                     "accusation": "user could be None",
+                    "variable_name": "user",
+                    "dereference_line": 6,
                 }
             ]
         },

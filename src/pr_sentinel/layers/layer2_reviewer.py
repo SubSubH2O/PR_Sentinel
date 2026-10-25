@@ -1,7 +1,11 @@
 import hashlib
+import logging
 from typing import Any
+from src.pr_sentinel.guards.null_safety import verify_null_dereference
 from src.pr_sentinel.llm.client import LLMClient
 from src.pr_sentinel.models.blackboard import FindingRecord
+
+logger = logging.getLogger("pr_sentinel.layer2_reviewer")
 
 REVIEWER_SYSTEM_PROMPT = """You are an Adversarial Code Reviewer (Prosecutor).
 Your job is to scan unified diff additions (+) for serious, objective defects.
@@ -16,6 +20,7 @@ STRICT NEGATIVE CONSTRAINTS (ZERO-NOISE RULE):
 - NEVER comment on code style, indentation, variable naming, or comments.
 - NEVER suggest theoretical clean-code or refactoring patterns if the current code works.
 - NEVER flag intentional test dummy code or test files.
+- NEVER flag assigning or storing a potentially null or missing value into a variable or constant unless the code directly accesses a member, property, or method on it. Storing a null value in a variable is valid and safe.
 - ONLY flag defects that will cause real production crashes, leaks, or data loss.
 
 OUTPUT FORMAT (JSON):
@@ -24,12 +29,34 @@ OUTPUT FORMAT (JSON):
     {
       "line": <1-based line number in target file>,
       "category": "runtime_error" | "concurrency" | "resource_leak",
-      "accusation": "<Specific 1-2 sentence explanation of why this code fails at runtime>"
+      "accusation": "<Specific 1-2 sentence explanation of why this code fails at runtime>",
+      "variable_name": "<name of variable if accusing null dereference, else null>",
+      "dereference_line": <1-based line number where member/method is called on it, or null>
     }
   ]
 }
 If no serious defects are found, return {"findings": []}.
 """
+
+
+def parse_diff_added_lines(diff_str: str) -> set[int]:
+    """Extracts 1-based target file line numbers for additions (+) in a unified diff."""
+    added_lines: set[int] = set()
+    curr_line = 0
+    for line in diff_str.splitlines():
+        if line.startswith("@@"):
+            try:
+                # Format: @@ -start,len +start,len @@
+                parts = line.split("+")[1].split(" ")[0].split(",")
+                curr_line = int(parts[0])
+            except (IndexError, ValueError):
+                continue
+        elif line.startswith("+") and not line.startswith("+++"):
+            added_lines.add(curr_line)
+            curr_line += 1
+        elif not line.startswith("-"):
+            curr_line += 1
+    return added_lines
 
 
 def review_file_diff(
@@ -62,11 +89,31 @@ Diff:
     if not isinstance(raw_findings, list):
         return []
 
+    diff_lines = parse_diff_added_lines(diff)
     results: list[FindingRecord] = []
     for i, item in enumerate(raw_findings):
         line = item.get("line") or 1
         category = item.get("category") or "runtime_error"
         accusation = item.get("accusation") or "Potential defect detected"
+        variable_name = item.get("variable_name")
+        deref_line_raw = item.get("dereference_line")
+        deref_line = int(deref_line_raw) if deref_line_raw and str(deref_line_raw).isdigit() else None
+
+        # Deterministic Guard: Filter speculative null-safety findings
+        is_null_accusation = any(k in accusation.lower() for k in ("null", "none", "nil", "undefined"))
+        if is_null_accusation:
+            valid, drop_reason = verify_null_dereference(
+                file_path=file_path,
+                file_content=full_content,
+                variable_name=variable_name,
+                dereference_line=deref_line,
+                diff_lines=diff_lines,
+            )
+            if not valid:
+                logger.info(
+                    f"🛡️ [NullSafetyGuard] Dropped finding on {file_path}:{line} (reason={drop_reason})"
+                )
+                continue
 
         finding_id = hashlib.sha256(f"{file_path}:{line}:{category}:{accusation}".encode()).hexdigest()[:10]
 

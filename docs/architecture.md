@@ -4,9 +4,9 @@
 PR Sentinel is an automated GitHub Pull Request review agent built with Python, FastAPI, Tree-sitter, and local LLMs (Ollama). It acts as an advisory reviewer using a staged **Adversarial Reviewer-Defender Pipeline** with a code-enforced **Deterministic Completion Gate** and a file-centric **Blackboard state machine**:
 
 * **Layer 1: Deterministic Triage (< 30ms):** Zero-token pre-filtering via native Gitleaks pipe scanning (fast-path secrets with in-place token redaction) and file path skipping (docs, lockfiles, images, generated code).
-* **Layer 2: Reviewer (Prosecutor Agent):** Scans non-skipped diffs for semantic runtime bugs, unhandled async errors, and invariant violations, writing structured accusations to the Blackboard as `NEEDS_DEFENSE`.
+* **Layer 2: Reviewer (Prosecutor Agent):** Scans non-skipped diffs for semantic runtime bugs, unhandled async errors, and invariant violations. Requires `variable_name` and `dereference_line` for null findings, verified via a deterministic Tree-sitter Null-Safety Guard (`src/pr_sentinel/guards/null_safety.py`) before writing candidate findings to Blackboard as `NEEDS_DEFENSE`.
 * **Layer 3: Defender (Author Agent):** Receives code with pre-injected Tree-sitter AST enclosing scope (1-turn fast-path) and targeted import lookup tools (max 2 external files), producing a `CONCEDE` or `REFUTE` verdict with evidence.
-* **Layer 4: Judge (Arbiter Tribunal):** Impartial judge model evaluates accusation vs. rebuttal under a **Silent Bias on uncertainty** (unsure = `DROP`), outputting terminal `CONFIRMED` (with a 1-sentence fix) or `DROPPED`.
+* **Layer 4: Judge (Arbiter Tribunal):** Impartial judge model evaluates disputed (`REFUTED`) findings under a **Silent Bias on uncertainty** (unsure = `DROP`), outputting terminal `CONFIRMED` (with a 1-sentence fix) or `DROPPED`.
 * **Deterministic Completion Gate:** Pure Python code guarantees all files are inspected and all findings reach terminal states before delivery.
 * **Layer 5: Delivery & Active Notification:** Aggregates all confirmed findings into a single consolidated PR report posted to the PR timeline (triggering notifications) alongside an advisory GitHub Commit Status badge (`state="success"`).
 * **Multi-Commit Diff-Hash Caching:** SHA-256 diff fingerprinting ensures unchanged files reuse cached verdicts, while touched files are re-evaluated with fresh scans and touch-scoped resolution.
@@ -17,8 +17,8 @@ PR Sentinel is an automated GitHub Pull Request review agent built with Python, 
 * **Runtime & Models:** Python 3.11+ with Pydantic v2 (typed, validated Blackboard state machine in RAM, serializable to `.json` for debugging).
 * **Webhook Server:** FastAPI & Uvicorn with immediate `202 Accepted` response via `BackgroundTasks` to beat GitHub's 10-second webhook timeout.
 * **Security Scanner:** Native `/opt/homebrew/bin/gitleaks` CLI (`--pipe` mode) extended via `.gitleaks.toml`, paired with timing-safe HMAC SHA-256 (`hmac.compare_digest`).
-* **AST Parser Engine:** Tree-sitter (`tree-sitter`, `tree-sitter-python`, `tree-sitter-typescript`) for language-agnostic AST enclosing scope extraction and symbol analysis.
-* **Inference Engine:** Local Ollama running `qwen2.5-coder:7b-instruct-q3_K_M` with structured JSON schema decoding.
+* **AST Parser Engine:** Tree-sitter (`tree-sitter`, `tree-sitter-python`, `tree-sitter-typescript`, `tree-sitter-go`, `tree-sitter-rust`, `tree-sitter-java`) for language-agnostic AST enclosing scope extraction, symbol analysis, and deterministic null-dereference guard verification.
+* **Inference Engine:** Local Ollama running `qwen2.5-coder:7b` (Q4_K_M, 4.7 GB) with structured JSON schema decoding.
 * **GitHub Integration:** Asynchronous HTTP client via `httpx` (direct REST API v3 interaction for diffs, comments, and statuses with zero bloated SDKs).
 * **Testing:** `pytest` unit test suite and multi-commit offline benchmark harness.
 
@@ -158,6 +158,8 @@ PR_Sentinel/
 │   └── pr_sentinel/
 │       ├── adapters/         # Tree-sitter multi-language adapters (enclosing scope extractor)
 │       ├── gate/             # Completion gate (invariants & verification)
+│       ├── guards/           # Deterministic syntax guards (null-safety receiver verification)
+│       │   └── null_safety.py
 │       ├── layers/           # 5-layer pipeline:
 │       │   ├── layer1_triage.py    # Deterministic triage & Gitleaks secret scanner
 │       │   ├── layer2_reviewer.py  # Reviewer agent (finding extraction)

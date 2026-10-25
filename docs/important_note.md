@@ -28,3 +28,12 @@ In traditional LLM review tools, a single model acts as both prosecutor and judg
 * **Pitfall**: When a method inside a 1,000-line class is accused, expanding to the full class node dumps dozens of unrelated methods into prompt context, degrading LLM attention.
 * **Solution**: Extract the target method and its decorators, but prefix it with only the parent `class ClassName:` declaration line. This provides class identity without context bloat.
 
+## 7. Enforcing Restraint with Small Models: Deterministic Guards vs. Prompts
+* **Pitfall**: 7B models suffer from "negative constraint blindness." Negative prompt instructions (*"NEVER flag storing null in a variable unless dereferenced"*) fail because small models default to an anxious QA posture, imagining speculative future crashes in unseen downstream code.
+* **Lesson (Senior Principle)**: Don't fight a 7B model with prompts. Fix it with deterministic code:
+  1. **Mandatory Evidence Fields**: Models follow "fill this mandatory field" (`dereference_line`, `variable_name`) far better than "never do X".
+  2. **Verify the Receiver**: A simple check for `.` on the accused line fails because `System.getenv(...)` already contains a dot on `System`. In Tree-sitter, inspect the `object` child of `method_invocation` or `field_access` to verify the receiver actually matches the accused variable or is a chained call.
+  3. **Only Flag What the Diff Proves**: If the cited dereference line is not in the unified diff additions, drop the finding immediately.
+  4. **Twin Testing**: Always test guard logic with 4 cases: negative assignment-only, negative guarded, positive chained, and positive variable dereference.
+
+

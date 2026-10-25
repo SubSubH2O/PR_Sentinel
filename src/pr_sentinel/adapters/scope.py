@@ -6,6 +6,7 @@ import tree_sitter_python as tspython
 import tree_sitter_typescript as tstypescript
 import tree_sitter_go as tsgo
 import tree_sitter_rust as tsrust
+import tree_sitter_java as tsjava
 
 # Initialize language grammars
 LANGUAGES: dict[str, Language] = {
@@ -13,6 +14,7 @@ LANGUAGES: dict[str, Language] = {
     "typescript": Language(tstypescript.language_typescript()),
     "go": Language(tsgo.language()),
     "rust": Language(tsrust.language()),
+    "java": Language(tsjava.language()),
 }
 
 # Node types that represent functions/methods across languages
@@ -28,6 +30,9 @@ FUNCTION_NODE_TYPES = {
     "method_declaration",
     # Rust
     "function_item",
+    # Java
+    "method_declaration",
+    "constructor_declaration",
 }
 
 # Node types that represent classes/types/structs
@@ -41,6 +46,10 @@ CLASS_NODE_TYPES = {
     # Rust
     "impl_item",
     "struct_item",
+    # Java
+    "class_declaration",
+    "interface_declaration",
+    "record_declaration",
 }
 
 EXTENSION_TO_LANG: dict[str, str] = {
@@ -51,6 +60,7 @@ EXTENSION_TO_LANG: dict[str, str] = {
     ".jsx": "typescript",
     ".go": "go",
     ".rs": "rust",
+    ".java": "java",
 }
 
 
