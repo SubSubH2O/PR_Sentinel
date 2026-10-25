@@ -1,3 +1,4 @@
+import os
 from typing import Literal
 from pydantic import BaseModel, Field
 
@@ -6,6 +7,7 @@ class DefenseRecord(BaseModel):
     """Encapsulates the Defender's response to an accusation."""
     rebuttal: str
     status: Literal["CONCEDED", "REFUTED"]
+    actionable_fix: str | None = None
     external_files_inspected: list[str] = Field(default_factory=list)
 
 
@@ -22,7 +24,6 @@ class FindingRecord(BaseModel):
     file: str
     line: int
     category: str
-    severity: Literal["blocker", "warning", "info"] = "warning"
     source_layer: Literal["layer1_deterministic", "layer2_reviewer"] = "layer2_reviewer"
     accusation: str
     scope_snippet: str = ""
@@ -38,7 +39,7 @@ class FileRecord(BaseModel):
     status: Literal["added", "modified", "deleted"] = "modified"
     diff_hash: str = ""
     diff: str = ""
-    full_content: str = ""
+    full_content: str = Field(default="", exclude=True)
     review_status: Literal["PENDING", "VERIFIED_CLEAN", "HAS_FINDINGS", "SKIPPED"] = "PENDING"
     skip_reason: str = ""
     findings: list[FindingRecord] = Field(default_factory=list)
@@ -74,3 +75,16 @@ class BlackBoard(BaseModel):
     def pending_files(self) -> list[FileRecord]:
         """Returns files waiting for review."""
         return [file for file in self.files.values() if file.review_status == "PENDING"]
+
+    def save(self, path: str = "blackboard.json") -> None:
+        """Serializes current blackboard state to disk atomically."""
+        temp_path = f"{path}.tmp"
+        with open(temp_path, "w", encoding="utf-8") as f:
+            f.write(self.model_dump_json(indent=2))
+        os.replace(temp_path, path)
+
+    @classmethod
+    def load(cls, path: str = "blackboard.json") -> "BlackBoard":
+        """Deserializes blackboard state from disk."""
+        with open(path, "r", encoding="utf-8") as f:
+            return cls.model_validate_json(f.read())

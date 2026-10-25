@@ -45,7 +45,6 @@ def test_pipeline_conceded_finding_becomes_confirmed():
                 {
                     "line": 2,
                     "category": "runtime_error",
-                    "severity": "blocker",
                     "accusation": "db.find(uid) could return None causing AttributeError",
                 }
             ]
@@ -94,7 +93,6 @@ def route():
                 {
                     "line": 6,
                     "category": "runtime_error",
-                    "severity": "blocker",
                     "accusation": "user could be None",
                 }
             ]
@@ -140,7 +138,6 @@ def test_pipeline_refuted_but_kept_by_judge():
                 {
                     "line": 2,
                     "category": "runtime_error",
-                    "severity": "blocker",
                     "accusation": "ZeroDivisionError if divisor == 0",
                 }
             ]

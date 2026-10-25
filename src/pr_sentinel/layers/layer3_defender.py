@@ -18,7 +18,8 @@ SCHEMA CHAIN-OF-THOUGHT (OUTPUT FORMAT):
 You must state your evidence and reasoning in "rebuttal" BEFORE deciding "status":
 {
   "rebuttal": "<Detailed explanation citing specific line numbers, guard clauses, or why the code is safe/defective>",
-  "status": "REFUTED" | "CONCEDED"
+  "status": "REFUTED" | "CONCEDED",
+  "actionable_fix": "<Concise 1-sentence code fix if CONCEDED, else null>"
 }
 """
 
@@ -94,9 +95,11 @@ Can you defend this code against the accusation?
     status_str = response.get("status", "CONCEDED").upper()
     status = "REFUTED" if status_str == "REFUTED" else "CONCEDED"
     rebuttal = response.get("rebuttal") or "Evaluation complete."
+    actionable_fix = response.get("actionable_fix")
 
     return DefenseRecord(
         rebuttal=rebuttal,
         status=status,
+        actionable_fix=actionable_fix if status == "CONCEDED" else None,
         external_files_inspected=[],
     )

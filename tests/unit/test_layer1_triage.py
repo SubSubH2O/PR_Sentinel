@@ -104,7 +104,7 @@ def test_run_layer1_triage_detects_secrets():
     assert len(config_file.findings) >= 1
     sec_finding = config_file.findings[0]
     assert sec_finding.category == "secret"
-    assert sec_finding.severity == "blocker"
+    assert sec_finding.actionable_fix is not None
     assert sec_finding.source_layer == "layer1_deterministic"
     assert sec_finding.final_status == "CONFIRMED"
 

@@ -191,10 +191,10 @@ def run_layer1_triage(blackboard: BlackBoard, raw_files: list[dict[str, Any]]) -
                     file=path,
                     line=max(1, line_no),
                     category="secret",
-                    severity="blocker",
                     source_layer="layer1_deterministic",
                     accusation=f"Exposed credential detected ({rule_id})",
                     final_status="CONFIRMED",
+                    actionable_fix="Revoke and rotate this exposed credential immediately.",
                 )
                 file_rec.findings.append(finding)
 

@@ -24,7 +24,6 @@ OUTPUT FORMAT (JSON):
     {
       "line": <1-based line number in target file>,
       "category": "runtime_error" | "concurrency" | "resource_leak",
-      "severity": "blocker" | "warning",
       "accusation": "<Specific 1-2 sentence explanation of why this code fails at runtime>"
     }
   ]
@@ -67,7 +66,6 @@ Diff:
     for i, item in enumerate(raw_findings):
         line = item.get("line") or 1
         category = item.get("category") or "runtime_error"
-        severity = item.get("severity") or "warning"
         accusation = item.get("accusation") or "Potential defect detected"
 
         finding_id = hashlib.sha256(f"{file_path}:{line}:{category}:{accusation}".encode()).hexdigest()[:10]
@@ -78,7 +76,6 @@ Diff:
                 file=file_path,
                 line=int(line),
                 category=category,
-                severity=severity if severity in ("blocker", "warning", "info") else "warning",
                 source_layer="layer2_reviewer",
                 accusation=accusation,
                 final_status="NEEDS_DEFENSE",

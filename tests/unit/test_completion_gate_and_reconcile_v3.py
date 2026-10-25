@@ -18,7 +18,6 @@ def test_completion_gate_passes_when_all_invariants_hold():
         file="auth.py",
         line=10,
         category="runtime_error",
-        severity="blocker",
         source_layer="layer2_reviewer",
         accusation="None access",
         defense=DefenseRecord(rebuttal="Defended", status="REFUTED"),

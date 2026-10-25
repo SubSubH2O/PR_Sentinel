@@ -34,7 +34,6 @@ def test_finding_lifecycle_transitions():
         file="src/auth.py",
         line=42,
         category="runtime_error",
-        severity="blocker",
         accusation="User could be None",
     )
     assert finding.final_status == "NEEDS_DEFENSE"
@@ -80,7 +79,6 @@ def test_blackboard_json_serialization_roundtrip():
         file="config.py",
         line=5,
         category="secret",
-        severity="blocker",
         source_layer="layer1_deterministic",
         accusation="AWS Access Key detected",
         final_status="CONFIRMED",
@@ -97,7 +95,6 @@ def test_blackboard_json_serialization_roundtrip():
             file="GLOBAL",
             line=0,
             category="secret_history_leak",
-            severity="warning",
             accusation="Secret committed in past commit",
             final_status="CONFIRMED",
         )
@@ -116,3 +113,30 @@ def test_blackboard_json_serialization_roundtrip():
     assert len(restored.all_findings) == 2
     assert len(restored.confirmed_findings) == 2
     assert restored.files["config.py"].findings[0].category == "secret"
+
+
+def test_blackboard_save_and_load_disk_checkpoint(tmp_path):
+    """Verify that blackboard.save() writes atomically without full_content, and load() restores."""
+    meta = PRMetadata(pr_id=99, commit_sha="sha99")
+    bb = BlackBoard(meta=meta)
+    bb.files["service.py"] = FileRecord(
+        path="service.py",
+        diff="@@ -1 +1 @@\n+x = 1",
+        full_content="def secret_code():\n    x = 1\n    return x\n",
+        review_status="PENDING",
+    )
+
+    checkpoint_file = str(tmp_path / "blackboard.json")
+    bb.save(checkpoint_file)
+
+    # Verify full_content was excluded from the JSON file
+    with open(checkpoint_file, "r") as f:
+        raw_text = f.read()
+    assert "secret_code" not in raw_text  # full_content excluded
+    assert "service.py" in raw_text
+
+    # Verify restored state
+    loaded = BlackBoard.load(checkpoint_file)
+    assert loaded.meta.pr_id == 99
+    assert "service.py" in loaded.files
+    assert loaded.files["service.py"].review_status == "PENDING"

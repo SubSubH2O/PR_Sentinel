@@ -16,6 +16,8 @@ env/
 
 # OS & Logs
 *.log
+blackboard.json
+blackboard.json.tmp
 .DS_Store
 *.egg-info/
 .archify/

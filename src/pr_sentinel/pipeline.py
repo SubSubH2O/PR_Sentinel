@@ -14,17 +14,19 @@ def run_pipeline(
     blackboard: BlackBoard,
     llm_client: LLMClient,
     file_fetcher: Callable[[str], str | None] | None = None,
+    blackboard_path: str = "blackboard.json",
 ) -> BlackBoard:
     """
-    Executes the Adversarial Review Pipeline across all PENDING files on the Blackboard:
-    1. Layer 2: Reviewer (Prosecutor) generates accusations -> NEEDS_DEFENSE.
-    2. Layer 3: Defender (Author) cross-examines with pre-injected Tree-sitter scope -> CONCEDE / REFUTE.
-    3. Layer 4: Judge (Arbiter) evaluates under Silent Bias -> CONFIRMED / DROPPED.
-    4. Transitions file status to HAS_FINDINGS or VERIFIED_CLEAN.
+    Executes the 3-Phase Adversarial Pipeline with incremental blackboard.json checkpointing:
+    Phase 1: Layer 2 Reviewer (Prosecutor) scans pending files -> generates NEEDS_DEFENSE findings.
+    Phase 2: Layer 3 Defender (Author) cross-examines findings -> CONCEDED (with fix) or REFUTED.
+    Phase 3: Layer 4 Judge (Arbiter) arbitrates REFUTED disputes -> KEEP (with fix) or DROP.
     """
+    # =========================================================================
+    # Phase 1: Reviewer (Prosecutor) across all pending files
+    # =========================================================================
     for file_rec in blackboard.pending_files:
-        logger.info(f"--- Reviewing file: {file_rec.path} ---")
-        # Layer 2: Reviewer
+        logger.info(f"--- [Phase 1: Reviewer] Inspecting {file_rec.path} ---")
         proposed_findings = review_file_diff(
             llm_client=llm_client,
             file_path=file_rec.path,
@@ -33,62 +35,88 @@ def run_pipeline(
         )
         file_rec.findings.extend(proposed_findings)
 
-        if not proposed_findings:
+        if proposed_findings:
+            file_rec.review_status = "HAS_FINDINGS"
+            for f in proposed_findings:
+                logger.info(f"🔍 [Reviewer] Accusation on {file_rec.path}:{f.line} [{f.category}]: {f.accusation}")
+        else:
+            file_rec.review_status = "VERIFIED_CLEAN"
             logger.info(f"🔍 [Reviewer] {file_rec.path}: Clean (0 findings proposed)")
 
-        # Process findings needing defense
-        for finding in file_rec.findings:
-            if finding.final_status != "NEEDS_DEFENSE":
-                continue
+        blackboard.save(blackboard_path)
 
-            logger.info(
-                f"🔍 [Reviewer] Accusation on {file_rec.path}:{finding.line} "
-                f"[{finding.category}/{finding.severity}]: {finding.accusation}"
-            )
+    # =========================================================================
+    # Phase 2: Defender (Author Advocate) across all candidate findings
+    # =========================================================================
+    candidate_findings = [
+        (file_rec, finding)
+        for file_rec in blackboard.files.values()
+        for finding in file_rec.findings
+        if finding.final_status == "NEEDS_DEFENSE"
+    ]
 
-            # Pre-inject AST enclosing scope
-            scope_snippet = get_enclosing_scope(
-                file_path=file_rec.path,
-                file_content=file_rec.full_content,
-                line_number=finding.line,
-            )
-            finding.scope_snippet = scope_snippet
+    for file_rec, finding in candidate_findings:
+        logger.info(f"--- [Phase 2: Defender] Evaluating finding {finding.id} on {file_rec.path}:{finding.line} ---")
+        scope_snippet = get_enclosing_scope(
+            file_path=file_rec.path,
+            file_content=file_rec.full_content,
+            line_number=finding.line,
+        )
+        finding.scope_snippet = scope_snippet
 
-            # Layer 3: Defender
-            defense_rec = defend_finding(
-                llm_client=llm_client,
-                finding=finding,
-                scope_snippet=scope_snippet,
-            )
-            finding.defense = defense_rec
-            logger.info(f"🛡️  [Defender] Response: {defense_rec.status} -> {defense_rec.rebuttal}")
+        defense_rec = defend_finding(
+            llm_client=llm_client,
+            finding=finding,
+            scope_snippet=scope_snippet,
+        )
+        finding.defense = defense_rec
+        logger.info(f"🛡️  [Defender] Response: {defense_rec.status} -> {defense_rec.rebuttal}")
 
-            if defense_rec.status == "CONCEDED":
-                finding.final_status = "CONFIRMED"
-                logger.info(f"⚖️  [Adjudication] Finding {finding.id} CONFIRMED (Author conceded defect)")
-            else:
-                # Layer 4: Judge
-                judge_rec = judge_finding(
-                    llm_client=llm_client,
-                    finding=finding,
-                    scope_snippet=scope_snippet,
-                    defense_rebuttal=defense_rec.rebuttal,
-                )
-                finding.judge = judge_rec
+        if defense_rec.status == "CONCEDED":
+            finding.final_status = "CONFIRMED"
+            finding.actionable_fix = defense_rec.actionable_fix or "Review and correct the identified defect."
+            logger.info(f"⚖️  [Adjudication] Finding {finding.id} CONFIRMED (Author conceded; Fix: {finding.actionable_fix})")
 
-                if judge_rec.verdict == "KEEP":
-                    finding.final_status = "CONFIRMED"
-                    finding.actionable_fix = judge_rec.actionable_fix
-                    logger.info(
-                        f"⚖️  [Judge] Verdict: KEEP -> {judge_rec.reason} "
-                        f"| Actionable Fix: {judge_rec.actionable_fix}"
-                    )
-                else:
-                    finding.final_status = "DROPPED"
-                    logger.info(f"⚖️  [Judge] Verdict: DROP -> {judge_rec.reason}")
+        blackboard.save(blackboard_path)
 
-        has_confirmed = any(f.final_status == "CONFIRMED" for f in file_rec.findings)
-        file_rec.review_status = "HAS_FINDINGS" if has_confirmed else "VERIFIED_CLEAN"
-        logger.info(f"🏁 File {file_rec.path} finalized with status: {file_rec.review_status}")
+    # =========================================================================
+    # Phase 3: Judge (Arbiter Tribunal) strictly for REFUTED disputes
+    # =========================================================================
+    disputed_findings = [
+        (file_rec, finding)
+        for file_rec in blackboard.files.values()
+        for finding in file_rec.findings
+        if finding.final_status == "NEEDS_DEFENSE" and finding.defense and finding.defense.status == "REFUTED"
+    ]
 
+    for file_rec, finding in disputed_findings:
+        logger.info(f"--- [Phase 3: Judge] Arbitrating dispute on {file_rec.path}:{finding.line} ---")
+        judge_rec = judge_finding(
+            llm_client=llm_client,
+            finding=finding,
+            scope_snippet=finding.scope_snippet,
+            defense_rebuttal=finding.defense.rebuttal,
+        )
+        finding.judge = judge_rec
+
+        if judge_rec.verdict == "KEEP":
+            finding.final_status = "CONFIRMED"
+            finding.actionable_fix = judge_rec.actionable_fix
+            logger.info(f"⚖️  [Judge] Verdict: KEEP -> {judge_rec.reason} | Fix: {judge_rec.actionable_fix}")
+        else:
+            finding.final_status = "DROPPED"
+            logger.info(f"⚖️  [Judge] Verdict: DROP -> {judge_rec.reason}")
+
+        blackboard.save(blackboard_path)
+
+    # =========================================================================
+    # Finalize File Review Statuses
+    # =========================================================================
+    for file_rec in blackboard.files.values():
+        if file_rec.review_status != "SKIPPED":
+            has_confirmed = any(f.final_status == "CONFIRMED" for f in file_rec.findings)
+            file_rec.review_status = "HAS_FINDINGS" if has_confirmed else "VERIFIED_CLEAN"
+            logger.info(f"🏁 File {file_rec.path} finalized with status: {file_rec.review_status}")
+
+    blackboard.save(blackboard_path)
     return blackboard
