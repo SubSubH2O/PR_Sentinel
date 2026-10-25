@@ -2,10 +2,16 @@
 useDefault = true
 
 [[rules]]
-id = "db-connection-string"
-description = "Database connection URI with credentials"
-regex = '''\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?):\/\/[^\s\'\"]+:[^\s\'\"]+@[^\s\'\"]+\b'''
-secretGroup = 0
+id = "uri-credentials"
+description = "Password inside a connection URL"
+regex = '''\b[a-z][a-z0-9+.-]*://[^:/\s@]*:([^@\s/]{6,})@[\w.-]+'''
+secretGroup = 1
+entropy = 3.0
+keywords = ["://"]
+
+[rules.allowlist]
+regexes = ['''^[<{$%].*''']
+stopwords = ["changeme", "password", "example", "secret", "xxxx"]
 
 [[rules]]
 id = "aws-access-token-loose"

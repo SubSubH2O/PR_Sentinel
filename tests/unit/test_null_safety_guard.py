@@ -140,3 +140,20 @@ def test_negative_caller_parameter_unproven_null():
     assert not valid
     assert reason == "unproven_parameter"
 
+
+def test_positive_dynamic_invocation_on_parameter():
+    """Immediately executing an unverified property on a parameter as a function must not be dropped."""
+    code = """export function run_545(handlers, name) {
+  return handlers[name]();
+}"""
+    valid, reason = verify_null_dereference(
+        file_path="lib/webhooks/ops.js",
+        file_content=code,
+        variable_name="handlers",
+        dereference_line=2,
+        diff_lines={1, 2, 3},
+    )
+    assert valid
+    assert reason == "ok"
+
+

@@ -109,8 +109,15 @@ def verify_null_dereference(
                     obj_text = source_bytes[obj.start_byte : obj.end_byte].decode(
                         "utf-8", errors="replace"
                     )
-                    # Check receiver matches variable name
-                    if variable_name and obj_text == variable_name:
+                    node_text = source_bytes[node.start_byte : node.end_byte].decode(
+                        "utf-8", errors="replace"
+                    )
+                    # Check receiver or full subscript node matches variable name
+                    if variable_name and (
+                        obj_text == variable_name
+                        or node_text == variable_name
+                        or variable_name.startswith(obj_text)
+                    ):
                         matching_node = node
                     # Check chained call directly on nullable invocation (e.g. getenv().trim())
                     elif (not variable_name or obj_text == variable_name) and obj.type in (
@@ -163,10 +170,19 @@ def verify_null_dereference(
 
         check_param(tree.root_node)
         if is_param:
-            logger.info(
-                f"[NullSafetyGuard] Dropped {file_path}:{dereference_line}: '{variable_name}' is a parameter; diff does not prove caller passes null"
+            # If the property/subscript is being immediately executed as a function call (e.g. handlers[name]()),
+            # do not drop it: invoking an unverified dynamic lookup can crash with TypeError if not a function.
+            parent = matching_node.parent
+            is_being_called = (
+                parent
+                and parent.type in ("call_expression", "call")
+                and parent.child_by_field_name("function") == matching_node
             )
-            return False, "unproven_parameter"
+            if not is_being_called:
+                logger.info(
+                    f"[NullSafetyGuard] Dropped {file_path}:{dereference_line}: '{variable_name}' is a parameter; diff does not prove caller passes null"
+                )
+                return False, "unproven_parameter"
 
     # 8. Check if dereference is enclosed in an ancestor guard
     curr = matching_node.parent

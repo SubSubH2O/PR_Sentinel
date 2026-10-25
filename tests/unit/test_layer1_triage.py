@@ -114,3 +114,29 @@ def test_run_layer1_triage_detects_secrets():
     assert aws_secret not in config_file.full_content
     assert "[REDACTED]" in config_file.full_content
     assert config_file.review_status == "HAS_FINDINGS"
+
+
+def test_uri_credentials_detection_and_allowlists():
+    """Verify that entropy-backed URI credentials match while templates and stopwords are ignored."""
+    # 1. Real redis connection URL with high entropy password
+    res1 = scan_secrets_with_gitleaks('+export const REDIS_URL = "redis://:bGDVGxctVkS65Kro@cache.prod.internal:6379/0";')
+    assert len(res1) == 1
+    assert res1[0]["RuleID"] == "uri-credentials"
+
+    # 2. Real clickhouse connection URL (unlisted scheme)
+    res2 = scan_secrets_with_gitleaks('+const URL = "clickhouse://u:Zq8mK2xPw9@host.internal:8123";')
+    assert len(res2) == 1
+    assert res2[0]["RuleID"] == "uri-credentials"
+
+    # 3. Placeholder template <your_password>
+    res3 = scan_secrets_with_gitleaks('+const URL = "redis://u:<your_password>@host.internal";')
+    assert len(res3) == 0
+
+    # 4. Placeholder template ${PASS}
+    res4 = scan_secrets_with_gitleaks('+const URL = "postgres://u:${PASS}@host.internal";')
+    assert len(res4) == 0
+
+    # 5. Low-entropy stopword password
+    res5 = scan_secrets_with_gitleaks('+const URL = "mysql://admin:password@host.internal";')
+    assert len(res5) == 0
+

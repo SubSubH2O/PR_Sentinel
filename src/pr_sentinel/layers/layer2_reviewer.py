@@ -14,7 +14,7 @@ FOCUS EXCLUSIVELY ON THESE DEFECT CATEGORIES:
 1. Runtime Crashes: Null / None dereference, unhandled exceptions, missing dictionary keys, division by zero.
 2. Concurrency & Async Bugs: Unawaited async promises (floating promises in route handlers), unhandled promise rejections, race conditions.
 3. Resource Leaks: Unclosed file descriptors, database connection pool exhaustion, missing cleanup in try/finally.
-4. Logic Invariants: Critical boundary condition errors (off-by-one errors that crash loops or truncate data).
+4. Collection & Loop Invariants: Mutating or deleting from a collection (dict, list, set) while iterating over it (e.g. `del d[k]` or `items.remove(x)` in a loop causing RuntimeError: dictionary changed size during iteration / ConcurrentModificationException), off-by-one boundary errors, and infinite recursion.
 
 STRICT NEGATIVE CONSTRAINTS (ZERO-NOISE RULE):
 - NEVER comment on code style, indentation, variable naming, or comments.
