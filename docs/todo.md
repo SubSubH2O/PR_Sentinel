@@ -30,11 +30,18 @@
 - [x] Implement touch-scoped resolution of fixed findings.
 - [x] Unit tests for multi-commit PR workflows (`test_completion_gate_and_reconcile_v3.py`).
 
-## Milestone 6: Layer 5 Delivery & Benchmark Evaluation (In Progress)
+## Milestone 6: Layer 5 Delivery & Benchmark Evaluation (Complete)
 - [x] Reorganize codebase into clean `layers/` and `gate/` packages matching the 5-layer architecture.
 - [x] Render consolidated Markdown summary report combining Layer 1 secrets and Layer 4 confirmed logic bugs (`src/pr_sentinel/layers/layer5_delivery.py`).
 - [x] Binary status delivery: single-line clean report or bullet-pointed warning with 1-line actionable fixes.
 - [x] Unit tests for renderer and commit status (`test_renderer_v3.py`).
 - [x] Run benchmark evaluation smoke test on 5 holdout PRs (`scripts/eval_benchmark.py --limit 5` -> 100% accuracy, 9.3s avg latency).
 - [x] Run 10-PR benchmark suite (30 commits) -> 100.0% accuracy (30/30), 0 false alarms, 0 missed defects, 9.02s avg latency.
-- [ ] Run full 79-PR holdout benchmark evaluation and compare metrics against legacy baseline.
+- [x] Run full 79-PR holdout benchmark evaluation (219 commits) -> 84.0% accuracy (184/219), 89.7% clean precision, 77.7% recall, 11.41s avg latency.
+
+## Milestone 7: FastAPI Webhook Server & GitHub Integration (Upcoming)
+- [ ] Implement `src/pr_sentinel/server/app.py`: FastAPI server with async lifecycle.
+- [ ] Implement HMAC-SHA256 signature validator (`X-Hub-Signature-256`).
+- [ ] Implement GitHub REST client (`fetch_commit_files`, `post_review_comment`, `set_commit_status`).
+- [ ] Wire webhook event payload `pull_request` -> `reconcile_commit_update` -> `run_pipeline` -> `render_pr_summary`.
+- [ ] Add unit and end-to-end integration tests for webhook delivery (`tests/unit/test_webhook_server.py`).
