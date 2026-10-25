@@ -7,14 +7,15 @@ A Reviewer has accused code of a defect, and a Defender has submitted a rebuttal
 
 DECISION RUBRIC:
 1. Objectively evaluate the Accusation against the Defense Rebuttal using the provided code.
-2. SILENT BIAS ON UNCERTAINTY (CRITICAL): If you are not >= 80% certain that the bug is real and unhandled in production, you MUST vote "DROP". Better to dismiss a subtle theoretical nit than to nag a developer with a false positive.
-3. Vote "KEEP" only if the defect is demonstrably real and the defense failed to prove protection.
+2. VOTE "KEEP": The BUG is real and unhandled. You are keeping the bug finding on the final review report.
+3. VOTE "DROP": The BUG is false, guarded, or doubtful. You are dropping the bug finding from the report (Silent Bias on uncertainty).
 4. If you vote "KEEP", you MUST provide an exact, 1-sentence actionable fix suggestion. If "DROP", actionable_fix must be null.
+5. REJECT INVALID DEFENSES: A method call or lookup does NOT guard against a crash if the code immediately chains another attribute or field access onto its return value without an explicit check or safe navigation. If an expression can return null/None and is directly dereferenced, the defect holds unless a real guard clause exists.
 
 SCHEMA CHAIN-OF-THOUGHT (OUTPUT FORMAT):
 You must state your impartial evaluation in "reason" BEFORE deciding "verdict":
 {
-  "reason": "<1-2 sentence evaluation explaining why the defense won or failed>",
+  "reason": "<1-2 sentence evaluation explaining whether the BUG is real (KEEP) or safe/defended (DROP)>",
   "verdict": "KEEP" | "DROP",
   "actionable_fix": "<1-sentence concrete fix recommendation if KEEP, else null>"
 }

@@ -14,6 +14,60 @@ from src.pr_sentinel.pipeline import run_pipeline
 from src.pr_sentinel.layers.layer5_delivery import reconcile_commit_update, compute_verdict
 
 
+def apply_unified_diff(original: str, patch: str) -> str:
+    """Applies a unified diff patch to reconstruct file state accurately without future leaks."""
+    if not patch or not patch.strip():
+        return original
+
+    orig_lines = original.splitlines(keepends=True) if original else []
+    patch_lines = patch.splitlines(keepends=True)
+
+    out = []
+    orig_idx = 0
+    i = 0
+    hunk_found = False
+
+    while i < len(patch_lines):
+        line = patch_lines[i]
+        if not line.startswith("@@"):
+            i += 1
+            continue
+
+        hunk_found = True
+        try:
+            header = line.split("@@")[1].strip()
+            old_part = header.split()[0][1:]
+            old_start = int(old_part.split(",")[0])
+        except (IndexError, ValueError):
+            old_start = orig_idx + 1
+
+        target_idx = max(0, old_start - 1)
+        while orig_idx < target_idx and orig_idx < len(orig_lines):
+            out.append(orig_lines[orig_idx])
+            orig_idx += 1
+
+        i += 1
+        while i < len(patch_lines) and not patch_lines[i].startswith("@@"):
+            h_line = patch_lines[i]
+            if h_line.startswith("+"):
+                out.append(h_line[1:])
+            elif h_line.startswith("-"):
+                orig_idx += 1
+            elif h_line.startswith(" "):
+                out.append(h_line[1:])
+                orig_idx += 1
+            i += 1
+
+    if not hunk_found:
+        return original
+
+    while orig_idx < len(orig_lines):
+        out.append(orig_lines[orig_idx])
+        orig_idx += 1
+
+    return "".join(out)
+
+
 def setup_eval_logging(log_file: str, verbose: bool = False):
     """Sets up file and optional console logging for the evaluation run."""
     logger = logging.getLogger("pr_sentinel")
@@ -43,6 +97,7 @@ def run_benchmark(
     log_file: str = "eval_run.log",
     verbose: bool = False,
     exclude_tags: str | None = None,
+    pr_id: str | None = None,
 ):
     setup_eval_logging(log_file=log_file, verbose=verbose)
 
@@ -56,12 +111,15 @@ def run_benchmark(
     raw_prs = data.get("pull_requests", [])
     if exclude_tags:
         excluded_set = {t.strip() for t in exclude_tags.split(",") if t.strip()}
-        filtered_prs = [
+        raw_prs = [
             pr for pr in raw_prs
             if not any(tag in excluded_set for tag in pr.get("tags", []))
         ]
-        pull_requests = filtered_prs[:limit]
-        print(f"Filtering active: excluding tags {excluded_set} ({len(filtered_prs)} PRs match)")
+        print(f"Filtering active: excluding tags {excluded_set} ({len(raw_prs)} PRs match)")
+
+    if pr_id:
+        pull_requests = [pr for pr in raw_prs if pr.get("id") == pr_id][:limit]
+        print(f"Targeting single PR: {pr_id}")
     else:
         pull_requests = raw_prs[:limit]
 
@@ -94,10 +152,8 @@ def run_benchmark(
         print(f"=======================================================")
 
         bb: BlackBoard | None = None
-        pr_content_map = {
-            (f.get("path") or f.get("filename", "")): f.get("content_after", "")
-            for f in pr.get("files", [])
-        }
+        # Track file contents as of each commit (no future time-travel leak)
+        current_file_contents: dict[str, str] = {}
 
         for commit_idx, commit in enumerate(pr.get("commits", []), start=1):
             total_commits += 1
@@ -109,12 +165,15 @@ def run_benchmark(
             c_start = time.time()
             current_meta = PRMetadata(pr_id=pr_idx, commit_sha=commit_sha)
 
-            # 1. Reconcile / Layer 1 Triage
+            # 1. Reconstruct commit-accurate file contents and run Layer 1 Triage
             raw_files = commit.get("files", [])
             for rf in raw_files:
                 rf_path = rf.get("path") or rf.get("filename", "")
-                if rf_path in pr_content_map and "content_after" not in rf:
-                    rf["content_after"] = pr_content_map[rf_path]
+                rf_patch = rf.get("patch") or rf.get("diff", "")
+                prev_content = current_file_contents.get(rf_path, "")
+                reconstructed_content = apply_unified_diff(prev_content, rf_patch)
+                current_file_contents[rf_path] = reconstructed_content
+                rf["content_after"] = reconstructed_content
 
             bb = reconcile_commit_update(previous_bb=bb, current_meta=current_meta, raw_files=raw_files)
 
@@ -186,6 +245,7 @@ if __name__ == "__main__":
         default="coverage",
         help="Comma-separated tags to exclude (e.g. 'coverage' since CI handles missing tests)",
     )
+    parser.add_argument("--pr-id", default=None, help="Target a specific PR ID (e.g. 'HO-010')")
     args = parser.parse_args()
 
     run_benchmark(
@@ -195,4 +255,5 @@ if __name__ == "__main__":
         log_file=args.log_file,
         verbose=args.verbose,
         exclude_tags=args.exclude_tags,
+        pr_id=args.pr_id,
     )

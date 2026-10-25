@@ -77,8 +77,11 @@ def reconcile_commit_update(
     """
     new_bb = BlackBoard(meta=current_meta)
 
+    # 1. Inherit all cached files and global findings from previous run
     if previous_bb:
         new_bb.global_findings = list(previous_bb.global_findings)
+        for path, cached_file in previous_bb.files.items():
+            new_bb.files[path] = cached_file.model_copy(deep=True)
 
     files_to_triage: list[dict[str, Any]] = []
 
@@ -88,10 +91,9 @@ def reconcile_commit_update(
         current_diff_hash = compute_diff_hash(path, patch)
 
         # Check for cache hit from previous run
-        if previous_bb and path in previous_bb.files:
-            cached_file = previous_bb.files[path]
+        if path in new_bb.files:
+            cached_file = new_bb.files[path]
             if cached_file.diff_hash == current_diff_hash:
-                new_bb.files[path] = cached_file.model_copy(deep=True)
                 continue
 
         files_to_triage.append(file_info)

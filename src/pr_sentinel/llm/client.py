@@ -1,8 +1,12 @@
 import json
+import logging
 import os
 import re
+import time
 from typing import Any
 import httpx
+
+logger = logging.getLogger("pr_sentinel.llm")
 
 
 class LLMClient:
@@ -16,17 +20,20 @@ class LLMClient:
         base_url: str | None = None,
         model: str | None = None,
         api_key: str | None = None,
-        timeout: float = 30.0,
+        timeout: float = 120.0,
+        max_retries: int = 2,
     ):
         self.base_url = (base_url or os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")).rstrip("/")
         self.model = model or os.getenv("LLM_MODEL", "qwen2.5-coder:7b-instruct-q3_K_M")
         self.api_key = api_key or os.getenv("LLM_API_KEY", "ollama")
         self.timeout = timeout
+        self.max_retries = max_retries
 
     def chat_json(self, messages: list[dict[str, str]], schema: dict[str, Any] | None = None) -> dict[str, Any]:
         """
         Sends a chat completion request with temperature 0.0 and JSON schema enforcement.
         Parses and returns the JSON dictionary response.
+        Retries up to max_retries on timeouts or connection drops.
         """
         url = f"{self.base_url}/chat/completions"
         headers = {
@@ -41,13 +48,22 @@ class LLMClient:
             "response_format": {"type": "json_object"},
         }
 
-        with httpx.Client(timeout=self.timeout) as client:
-            resp = client.post(url, json=payload, headers=headers)
-            resp.raise_for_status()
-            data = resp.json()
+        for attempt in range(self.max_retries + 1):
+            try:
+                with httpx.Client(timeout=self.timeout) as client:
+                    resp = client.post(url, json=payload, headers=headers)
+                    resp.raise_for_status()
+                    data = resp.json()
 
-        raw_content = data["choices"][0]["message"]["content"]
-        return self._clean_and_parse_json(raw_content)
+                raw_content = data["choices"][0]["message"]["content"]
+                return self._clean_and_parse_json(raw_content)
+            except (httpx.TimeoutException, httpx.NetworkError) as e:
+                if attempt == self.max_retries:
+                    logger.error(f"LLM request failed after {self.max_retries + 1} attempts: {e}")
+                    raise
+                logger.warning(f"LLM request attempt {attempt + 1} failed ({e}); retrying in 2s...")
+                time.sleep(2)
+        return {}
 
     @staticmethod
     def _clean_and_parse_json(text: str) -> dict[str, Any]:
