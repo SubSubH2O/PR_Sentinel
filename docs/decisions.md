@@ -47,6 +47,24 @@
 
 ---
 
+## ADR-004: 3-Phase Checkpointed Pipeline Execution, Severity Purge, and In-Memory Code Exclusion
+* **Date**: 2026-10-25
+* **Decision**: Adopt a sequential 3-phase execution model with disk-level `blackboard.json` checkpoints and a simplified finding schema:
+  1. **Phase-by-Phase Sequential Execution**:
+     - **Phase 1 (Reviewer)**: Scans all pending files, records accusations with status `NEEDS_DEFENSE`, and checkpoints to `blackboard.json` after each file.
+     - **Phase 2 (Defender)**: Cross-examines all candidate findings. If conceded, Defender supplies the 1-sentence `actionable_fix` directly, transitioning the finding to `CONFIRMED`. Checkpoints to `blackboard.json` after each defense.
+     - **Phase 3 (Judge)**: Strictly called on contested (`REFUTED`) findings. Renders final `KEEP` (with Judge's fix) or `DROP` verdict, followed by a final `blackboard.json` checkpoint.
+  2. **Purge of Multi-Tier Severity**:
+     - Purged `severity` (`blocker`, `warning`, `info`) across all models, prompts, and reports in favor of our binary advisory model (`clean` vs `warning`). Every confirmed finding is simply an issue paired with an actionable fix.
+  3. **Code Exclusion from Serialized State**:
+     - In-memory `full_content` is marked `exclude=True` in Pydantic, ensuring `blackboard.json` remains a lightweight (< 50 KB) audit log free of raw source code strings.
+* **Alternatives Considered**:
+  1. *Judge Runs on All Findings (Including Conceded)*: Rejected; wasting an LLM round-trip to ask a Judge to arbitrate an already-conceded defect adds 10-15s latency without value.
+  2. *Single Nested File Loop (Reviewer -> Defender -> Judge in one pass)*: Rejected; if a run crashes on File 8 of 10, all previous review work is lost. Phase-by-phase checkpointing enables zero-loss crash resumability.
+* **Rationale**:
+  - Eliminates prompt bloat and subjective debates over bug severity.
+  - Guarantees crash tolerance and real-time observability via atomic `blackboard.json` writes.
+
 ## ADR-003: Exclusion of Unit Test Files from LLM Logic Review with Preserved Secret Scanning
 * **Date**: 2026-10-24
 * **Decision**: In Layer 1 triage, deterministically skip unit test files (`tests/`, `*_test.py`, `*.test.js`, etc.) from Layer 2 semantic LLM review, while continuing to scan their diffs for credentials via Gitleaks:
