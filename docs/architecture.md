@@ -16,7 +16,7 @@ PR Sentinel is an automated GitHub Pull Request review agent built with Python, 
 ## 2. Technology Stack & Justification
 * **Runtime & Models:** Python 3.11+ with Pydantic v2 (typed, validated Blackboard state machine in RAM, serializable to `.json` for debugging).
 * **Webhook Server:** FastAPI & Uvicorn with immediate `202 Accepted` response via `BackgroundTasks` to beat GitHub's 10-second webhook timeout.
-* **Security Scanner:** Native `/opt/homebrew/bin/gitleaks` CLI (`--pipe` mode) extended via `.gitleaks.toml`, paired with timing-safe HMAC SHA-256 (`hmac.compare_digest`).
+* **Security Scanner:** Native `/opt/homebrew/bin/gitleaks` CLI (`--pipe` mode) extended via `.gitleaks.toml` with RFC 3986 generic URI credential matching and Shannon entropy validation (`entropy >= 3.0`), paired with timing-safe HMAC SHA-256 (`hmac.compare_digest`).
 * **AST Parser Engine:** Tree-sitter (`tree-sitter`, `tree-sitter-python`, `tree-sitter-typescript`, `tree-sitter-go`, `tree-sitter-rust`, `tree-sitter-java`) for language-agnostic AST enclosing scope extraction, symbol analysis, and deterministic null-dereference guard verification.
 * **Inference Engine:** Local Ollama running `qwen2.5-coder:7b` (Q4_K_M, 4.7 GB) with structured JSON schema decoding.
 * **GitHub Integration:** Asynchronous HTTP client via `httpx` (direct REST API v3 interaction for diffs, comments, and statuses with zero bloated SDKs).
