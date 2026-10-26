@@ -17,7 +17,7 @@ from src.pr_sentinel.llm.ollama import OllamaClient
 from src.pr_sentinel.models.blackboard import PRMeta
 from src.pr_sentinel.models.state import PRState
 from src.pr_sentinel.phase0.runner import run_phase0
-from src.pr_sentinel.phase1.orchestrator import run_orchestrator
+from src.pr_sentinel.phase1.runner import run_phase1
 from src.pr_sentinel.phase2.runner import run_phase2
 
 
@@ -140,7 +140,7 @@ def evaluate_benchmark(
             bb, _ = run_phase0(meta, raw_files)
 
             # 2. Run Phase 1
-            bb, is_completed = run_orchestrator(
+            bb, is_completed = run_phase1(
                 bb,
                 dispatcher=dispatcher,
                 tool_callers=tool_callers,

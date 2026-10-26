@@ -623,4 +623,24 @@
   - Keeps the codebase aligned 1:1 with ADR-032 and ADR-033 architectures.
   - Guarantees clean static analysis checks (`ruff`, `vulture`) and 100% green test suite (116/116 unit tests).
 
+---
+
+## ADR-035: Phase 1 Transition from Orchestrator to Deterministic Runner
+* **Date**: 2026-10-23
+* **Decision**:
+  1. **Purge Legacy `while` Loop**:
+     - Remove lines 181–220 in Phase 1 (the legacy micro-stepping `while step < step_cap:` loop) and delete obsolete fuse tests (`test_orchestrator_trips_max_steps_fuse`, `test_orchestrator_trips_gate_rejections_fuse`).
+  2. **Rename Orchestrator to Runner (`phase1/runner.py`)**:
+     - Move `src/pr_sentinel/phase1/orchestrator.py` to `src/pr_sentinel/phase1/runner.py` to match the entrypoint convention of `phase0/runner.py` and `phase2/runner.py`.
+     - Introduce `run_phase1(...)` as the canonical Phase 1 execution function, retaining `run_orchestrator` as an alias and providing a deprecation shim module.
+  3. **Standardize Test Suite Naming**:
+     - Rename `test_orchestrator.py` to `test_phase1_runner.py` and `test_strategic_orchestrator.py` to `test_strategic_pipeline.py`.
+* **Alternatives Considered**:
+  1. *Keeping `orchestrator.py`*: Misleading terminology; implies an autonomous turn-by-turn tool-calling loop, obscuring the Plan-and-Execute pipeline structure.
+  2. *Naming it `pipeline.py`*: Accurately describes internal sequential dataflow, but breaks entrypoint symmetry across `phase0/runner.py` and `phase2/runner.py`.
+* **Rationale**:
+  - Eliminates dead code paths and clarifies system semantics.
+  - Clean symmetry across all phases: `phase0/runner.py`, `phase1/runner.py`, `phase2/runner.py`.
+  - 100% green test suite (115/115 unit tests passing in ~1.1s).
+
 

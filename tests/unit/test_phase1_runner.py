@@ -3,7 +3,7 @@ from src.pr_sentinel.models.blackboard import (
     PRMeta,
 )
 from src.pr_sentinel.phase0.runner import run_phase0
-from src.pr_sentinel.phase1.orchestrator import run_orchestrator
+from src.pr_sentinel.phase1.runner import run_phase1
 
 
 def _create_multi_file_pr_blackboard() -> BlackBoard:
@@ -51,11 +51,11 @@ def _create_multi_file_pr_blackboard() -> BlackBoard:
     return bb
 
 
-def test_orchestrator_runs_to_completion():
+def test_phase1_runner_runs_to_completion():
     bb = _create_multi_file_pr_blackboard()
 
-    # Run orchestrator with default policy
-    bb, is_completed = run_orchestrator(bb)
+    # Run Phase 1 runner with default deterministic policy
+    bb, is_completed = run_phase1(bb)
 
     # Must complete cleanly
     assert is_completed is True
@@ -78,26 +78,3 @@ def test_orchestrator_runs_to_completion():
     login_check = next(c for c in bb.ast_test_checks if c.symbol == "login")
     assert login_check.called is True
     assert login_check.has_assertions is True
-
-
-def test_orchestrator_trips_max_steps_fuse():
-    bb = _create_multi_file_pr_blackboard()
-
-    # Dummy dispatcher that only calls a no-op or get_diff
-    looping_dispatcher = lambda summary: {"tool": "get_diff", "args": {"path": "README.md"}}
-
-    bb, is_completed = run_orchestrator(bb, dispatcher=looping_dispatcher, max_steps=5)
-
-    assert is_completed is False
-
-
-def test_orchestrator_trips_gate_rejections_fuse():
-    bb = _create_multi_file_pr_blackboard()
-
-    # Stubborn dispatcher that immediately tries to finish before doing any work
-    premature_finish_dispatcher = lambda summary: {"tool": "finish", "args": {}}
-
-    bb, is_completed = run_orchestrator(bb, dispatcher=premature_finish_dispatcher)
-
-    # Must fail after 3 rejections
-    assert is_completed is False

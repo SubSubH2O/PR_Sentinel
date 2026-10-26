@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.pr_sentinel.llm.ollama import OllamaClient
 from src.pr_sentinel.models.blackboard import PRMeta
 from src.pr_sentinel.phase0.runner import run_phase0
-from src.pr_sentinel.phase1.orchestrator import run_orchestrator
+from src.pr_sentinel.phase1.runner import run_phase1
 from src.pr_sentinel.phase2.runner import run_phase2
 
 
@@ -79,7 +79,7 @@ def main():
     client = OllamaClient()
     tool_callers = client.get_tool_callers()
 
-    bb, is_completed = run_orchestrator(bb, tool_callers=tool_callers)
+    bb, is_completed = run_phase1(bb, tool_callers=tool_callers)
     p1_time = time.time() - t0
 
     print(f"\n[Stage 3] Phase 1 Completed: {is_completed} in {p1_time:.2f}s")
