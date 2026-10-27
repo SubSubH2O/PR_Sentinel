@@ -1,7 +1,10 @@
 import logging
 import os
 from typing import Any
+from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request, Response, status
+
+load_dotenv()
 
 from src.pr_sentinel.layers.layer5_delivery import reconcile_commit_update, render_pr_summary
 from src.pr_sentinel.llm.client import LLMClient
@@ -40,7 +43,11 @@ async def run_pr_review_job(
         # 2. Reconcile blackboard with multi-commit diff caching
         old_bb = PR_CACHE.get(pr_number)
         new_meta = PRMetadata(pr_id=pr_number, commit_sha=commit_sha)
-        new_bb = reconcile_commit_update(old_bb, raw_files, new_meta)
+        new_bb = reconcile_commit_update(
+            previous_bb=old_bb,
+            current_meta=new_meta,
+            raw_files=raw_files,
+        )
 
         # 3. Populate full content for pending files
         for path, file_rec in new_bb.files.items():
