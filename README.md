@@ -3,8 +3,7 @@
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/SubSubH2O/PR_Sentinel)
 [![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](https://github.com/SubSubH2O/PR_Sentinel)
 [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Model](https://img.shields.io/badge/model-Qwen2.5--Coder--7B-purple.svg)](https://ollama.com/library/qwen2.5-coder:7b)
+[![LLM](https://img.shields.io/badge/llm-Ollama%20%7C%20OpenAI--compatible-purple.svg)](https://ollama.com/)
 
 > **Zero-noise, advisory GitHub Pull Request review agent powered by local LLMs, Tree-sitter AST guards, and an adversarial multi-party pipeline.**
 
@@ -21,10 +20,8 @@ PR Sentinel solves the critical flaw of traditional AI code reviewers: alert fat
 - [Configuration](#configuration)
 - [Usage](#usage)
   - [1. Running the FastAPI Webhook Server](#1-running-the-fastapi-webhook-server)
-  - [2. Running the Benchmark Evaluation Suite](#2-running-the-benchmark-evaluation-suite)
-  - [3. Running Unit Tests](#3-running-unit-tests)
+  - [2. Forwarding Webhooks with Smee](#2-forwarding-webhooks-with-smee)
 - [Project Documentation](#project-documentation)
-- [License](#license)
 
 ---
 
@@ -103,8 +100,7 @@ flowchart TD
 ## Prerequisites & Dependencies
 
 1. **Python**: `3.11+`
-2. **Local LLM Runner**: [Ollama](https://ollama.com/) with `qwen2.5-coder:7b` (Q4_K_M, 4.7 GB)
-   * Tested on Apple Silicon (M1/M2/M3) with 8GB RAM.
+2. **LLM Runner**: [Ollama](https://ollama.com/) or any OpenAI-compatible inference endpoint with your model of choice (e.g., `qwen2.5-coder:7b`, `deepseek-coder`, `llama3`).
 3. **Secret Scanner**: [Gitleaks](https://github.com/gitleaks/gitleaks) installed in your system `PATH`:
    ```bash
    brew install gitleaks
@@ -124,13 +120,13 @@ cd PR_Sentinel
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -e .
 ```
 
-### 2. Install & Start Local LLM (Ollama)
+### 2. Install & Start LLM Runner (e.g., Ollama)
 ```bash
-# Pull the recommended model (Qwen 2.5 Coder 7B 4-bit)
-ollama pull qwen2.5-coder:7b
+# Pull your model of choice (e.g., qwen2.5-coder:7b)
+ollama pull <model-name>
 
 # Ensure Ollama is running locally at http://localhost:11434
 curl http://localhost:11434/v1/models
@@ -153,7 +149,7 @@ GITHUB_WEBHOOK_SECRET=your_webhook_secret_phrase
 
 # Local Inference Endpoint
 OLLAMA_BASE_URL=http://localhost:11434/v1
-OLLAMA_MODEL=qwen2.5-coder:7b
+OLLAMA_MODEL=<your-model-name>
 ```
 
 ---
@@ -171,38 +167,17 @@ uvicorn src.pr_sentinel.server.app:app --host 0.0.0.0 --port 8000 --reload
 * **Health Check**: `GET http://localhost:8000/health`
 * **Webhook Endpoint**: `POST http://localhost:8000/webhook`
 
-To expose your local port to GitHub during development, use a secure tunnel such as `ngrok` or `cloudflared`:
-```bash
-ngrok http 8000
-```
-Set your GitHub repository Webhook URL to `https://<your-tunnel-subdomain>.ngrok-free.app/webhook` with content type `application/json` and secret matching `GITHUB_WEBHOOK_SECRET`.
+### 2. Forwarding Webhooks with Smee
 
----
+To safely deliver GitHub webhook payloads to your local environment during development:
 
-## 2. Running the Benchmark Evaluation Suite
-
-PR Sentinel includes a multi-commit offline benchmark harness evaluated against the 100-PR holdout dataset:
-
-```bash
-# Run baseline smoke test (10 PRs, 30 commits)
-python3 scripts/eval_benchmark.py --limit 10
-
-# Run targeted evaluation on a specific PR
-python3 scripts/eval_benchmark.py --pr-id HO-025
-
-# Run full 79-PR evaluation suite (219 commits)
-python3 scripts/eval_benchmark.py --limit 100 --exclude-tags coverage --log-file eval_run.log
-```
-
----
-
-## 3. Running Unit Tests
-
-Execute the test suite covering triage, blackboard lifecycle, Tree-sitter scope adapters, null guards, and the FastAPI webhook server:
-
-```bash
-pytest tests/unit/ -v
-```
+1. Create a channel on [smee.io](https://smee.io) to obtain a delivery URL (e.g., `https://smee.io/xyz123`).
+2. Start the Smee client:
+   ```bash
+   npm install --global smee-client
+   smee --url https://smee.io/your-channel-id --target http://localhost:8000/webhook
+   ```
+3. Set your GitHub repository Webhook URL to `https://smee.io/your-channel-id` with `application/json` and secret matching `GITHUB_WEBHOOK_SECRET`.
 
 ---
 
@@ -214,9 +189,3 @@ Detailed technical documentation and operational knowledge are located in [`docs
 * [**Decisions Log (ADRs)**](docs/decisions.md): Append-only record of all technical decisions (ADR-001 through ADR-006).
 * [**Roadmap & Priorities**](docs/todo.md): Tracked milestones, completed features, and benchmark metrics.
 * [**Important Notes & Key Concepts**](docs/important_note.md): Practical lessons, small model constraints, and guard design patterns.
-
----
-
-## License
-
-This project is licensed under the [MIT License](LICENSE).
