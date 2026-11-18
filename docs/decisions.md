@@ -156,3 +156,19 @@
 * **Rationale**:
   - Delivers high-precision context to the Defender agent in $< 1$ms with 0 token waste.
 
+
+
+## ADR-007: Mandatory Judicial Arbitration for All Defended Findings to Neutralize Local Model Sycophancy
+* **Date**: 2026-11-19
+* **Decision**: Eliminate the concession auto-confirmation fast-path in Phase 2. All candidate findings that receive a defense record (whether `REFUTED` or `CONCEDED`) must proceed to Phase 3 (Judge) arbitration:
+  1. **Judicial Arbitration on Concessions**:
+     - Findings where the Defender returns `CONCEDED` no longer bypass the Judge.
+     - The Judge evaluates both `REFUTED` and `CONCEDED` findings against the code scope under the Silent Bias rule (uncertainty $\to$ `DROP`).
+     - Prompt hardened with Rule 6: The Judge must not blindly accept concessions when accusations rely on unproven assumptions or external imports without visible code proof.
+  2. **Reviewer Negative Constraint on Async / Await**:
+     - Layer 2 Reviewer prompt updated with an explicit negative constraint: Never accuse a function call of missing `await` or returning an unhandled promise unless the function is explicitly declared `async` or returning a Promise within the provided file. Speculation on external module return types is strictly forbidden.
+* **Alternatives Considered**:
+  1. *Preserving the Phase 2 Concession Fast-Path*: Rejected; 7B local models (`qwen2.5-coder:7b`) frequently exhibit sycophancy bias, conceding false accusations (such as assuming void functions return promises) and allowing hallucinations to post to pull requests without tribunal oversight.
+  2. *Heuristic-based Concession Filtering*: Rejected; fragile and complex compared to routing all defended findings through the existing tribunal with the Silent Bias rubric.
+* **Rationale**:
+  - Enforces PR Sentinel's core zero-noise guarantee. False positives created by weak defense counsel are dropped by the tribunal before reaching the developer.

@@ -11,6 +11,7 @@ DECISION RUBRIC:
 3. VOTE "DROP": The BUG is false, guarded, or doubtful. You are dropping the bug finding from the report (Silent Bias on uncertainty).
 4. If you vote "KEEP", you MUST provide an exact, 1-sentence actionable fix suggestion. If "DROP", actionable_fix must be null.
 5. REJECT INVALID DEFENSES: A method call or lookup does NOT guard against a crash if the code immediately chains another attribute or field access onto its return value without an explicit check or safe navigation. If an expression can return null/None and is directly dereferenced, the defect holds unless a real guard clause exists.
+6. DO NOT BLINDLY TRUST CONCESSIONS: The Defender may concede out of sycophancy or ambiguity. If an Accusation relies on unproven speculation about external types or missing await without visible proof in the code snippet, vote "DROP".
 
 SCHEMA CHAIN-OF-THOUGHT (OUTPUT FORMAT):
 You must state your impartial evaluation in "reason" BEFORE deciding "verdict":

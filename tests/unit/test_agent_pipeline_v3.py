@@ -27,7 +27,7 @@ def test_pipeline_clean_file_transitions_to_verified_clean():
 
 
 def test_pipeline_conceded_finding_becomes_confirmed():
-    """Verify that when Defender concedes a defect, finding becomes CONFIRMED."""
+    """Verify that when Defender concedes a defect and Judge verifies it (KEEP), finding becomes CONFIRMED."""
     bb = BlackBoard(meta=PRMetadata(pr_id=2, commit_sha="sha2"))
     bb.files["user.py"] = FileRecord(
         path="user.py",
@@ -39,6 +39,7 @@ def test_pipeline_conceded_finding_becomes_confirmed():
     mock_llm = MagicMock()
     # 1. Reviewer proposes finding
     # 2. Defender concedes
+    # 3. Judge verifies and votes KEEP
     mock_llm.chat_json.side_effect = [
         {
             "findings": [
@@ -55,6 +56,11 @@ def test_pipeline_conceded_finding_becomes_confirmed():
             "rebuttal": "Accusation holds: no null check before accessing .name",
             "status": "CONCEDED",
         },
+        {
+            "reason": "db.find(uid) return value is dereferenced directly without null guard",
+            "verdict": "KEEP",
+            "actionable_fix": "Add null check before accessing .name",
+        },
     ]
 
     result = run_phase1_pipeline(bb, mock_llm)
@@ -65,8 +71,57 @@ def test_pipeline_conceded_finding_becomes_confirmed():
     finding = user_file.findings[0]
     assert finding.final_status == "CONFIRMED"
     assert finding.defense.status == "CONCEDED"
-    assert finding.judge is None  # Judge skipped because author conceded!
+    assert finding.judge is not None
+    assert finding.judge.verdict == "KEEP"
     assert len(result.confirmed_findings) == 1
+
+
+def test_pipeline_conceded_finding_can_be_dropped_by_judge():
+    """Verify that even if Defender sycophantically concedes, Judge can DROP false alarm under ADR-007."""
+    bb = BlackBoard(meta=PRMetadata(pr_id=22, commit_sha="sha22"))
+    bb.files["worker.ts"] = FileRecord(
+        path="worker.ts",
+        diff="@@ -1,1 +1,2 @@\n+startWorker();\n",
+        full_content="startWorker();\n",
+        review_status="PENDING",
+    )
+
+    mock_llm = MagicMock()
+    # 1. Reviewer proposes missing await
+    # 2. Defender sycophantically concedes
+    # 3. Judge examines and DROPS due to unproven external return type
+    mock_llm.chat_json.side_effect = [
+        {
+            "findings": [
+                {
+                    "line": 1,
+                    "category": "runtime_error",
+                    "accusation": "startWorker called without await",
+                    "variable_name": None,
+                    "dereference_line": None,
+                }
+            ]
+        },
+        {
+            "rebuttal": "Conceded: called without await",
+            "status": "CONCEDED",
+        },
+        {
+            "reason": "Unproven speculation about external import return type",
+            "verdict": "DROP",
+            "actionable_fix": None,
+        },
+    ]
+
+    result = run_phase1_pipeline(bb, mock_llm)
+    worker_file = result.files["worker.ts"]
+
+    assert worker_file.review_status == "VERIFIED_CLEAN"
+    assert len(worker_file.findings) == 1
+    finding = worker_file.findings[0]
+    assert finding.final_status == "DROPPED"
+    assert finding.judge.verdict == "DROP"
+    assert len(result.confirmed_findings) == 0
 
 
 def test_pipeline_refuted_and_dropped_by_judge():

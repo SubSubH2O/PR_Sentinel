@@ -21,6 +21,7 @@ STRICT NEGATIVE CONSTRAINTS (ZERO-NOISE RULE):
 - NEVER suggest theoretical clean-code or refactoring patterns if the current code works.
 - NEVER flag intentional test dummy code or test files.
 - NEVER flag assigning or storing a potentially null or missing value into a variable or constant unless the code directly accesses a member, property, or method on it. Storing a null value in a variable is valid and safe.
+- NEVER accuse a function or method call of missing `await` or returning an unhandled promise unless the function is explicitly declared as `async` or returning a Promise within the provided file. NEVER speculate on the return types of external imports.
 - ONLY flag defects that will cause real production crashes, leaks, or data loss.
 
 OUTPUT FORMAT (JSON):

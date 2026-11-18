@@ -72,37 +72,39 @@ def run_pipeline(
         finding.defense = defense_rec
         logger.info(f"🛡️  [Defender] Response: {defense_rec.status} -> {defense_rec.rebuttal}")
 
-        if defense_rec.status == "CONCEDED":
-            finding.final_status = "CONFIRMED"
-            finding.actionable_fix = defense_rec.actionable_fix or "Review and correct the identified defect."
-            logger.info(f"⚖️  [Adjudication] Finding {finding.id} CONFIRMED (Author conceded; Fix: {finding.actionable_fix})")
+        # Note (ADR-007): All candidate findings proceed to Phase 3 Judge arbitration.
+        # Concessions are no longer auto-confirmed without judicial verification.
 
         blackboard.save(blackboard_path)
 
     # =========================================================================
-    # Phase 3: Judge (Arbiter Tribunal) strictly for REFUTED disputes
+    # Phase 3: Judge (Arbiter Tribunal) for all defended candidate findings
     # =========================================================================
-    disputed_findings = [
+    findings_to_judge = [
         (file_rec, finding)
         for file_rec in blackboard.files.values()
         for finding in file_rec.findings
-        if finding.final_status == "NEEDS_DEFENSE" and finding.defense and finding.defense.status == "REFUTED"
+        if finding.final_status == "NEEDS_DEFENSE" and finding.defense is not None
     ]
 
-    for file_rec, finding in disputed_findings:
-        logger.info(f"--- [Phase 3: Judge] Arbitrating dispute on {file_rec.path}:{finding.line} ---")
+    for file_rec, finding in findings_to_judge:
+        logger.info(f"--- [Phase 3: Judge] Arbitrating finding on {file_rec.path}:{finding.line} ---")
         judge_rec = judge_finding(
             llm_client=llm_client,
             finding=finding,
             scope_snippet=finding.scope_snippet,
-            defense_rebuttal=finding.defense.rebuttal,
+            defense_rebuttal=f"[{finding.defense.status}] {finding.defense.rebuttal}",
         )
         finding.judge = judge_rec
 
         if judge_rec.verdict == "KEEP":
             finding.final_status = "CONFIRMED"
-            finding.actionable_fix = judge_rec.actionable_fix
-            logger.info(f"⚖️  [Judge] Verdict: KEEP -> {judge_rec.reason} | Fix: {judge_rec.actionable_fix}")
+            finding.actionable_fix = (
+                judge_rec.actionable_fix
+                or (finding.defense.actionable_fix if finding.defense else None)
+                or "Review and correct the identified defect."
+            )
+            logger.info(f"⚖️  [Judge] Verdict: KEEP -> {judge_rec.reason} | Fix: {finding.actionable_fix}")
         else:
             finding.final_status = "DROPPED"
             logger.info(f"⚖️  [Judge] Verdict: DROP -> {judge_rec.reason}")

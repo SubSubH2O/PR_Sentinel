@@ -63,14 +63,15 @@ flowchart TD
         BB -->|Read NEEDS_DEFENSE| InjectScope[Python Pre-Injects AST Enclosing Scope]
         InjectScope --> Defender[Defender Agent: 1-Turn Evaluation]
         Defender -.->|Optional Import Check| ExtAPI[Targeted GitHub API Fetch: Max 2 Files]
-        Defender -->|Concede| ConfirmedDef[Mark finding status = 'CONFIRMED']
-        Defender -->|Refute| Rebuttal[Rebuttal Evidence]
-        ConfirmedDef --> BB
+        Defender -->|Concede| DefenseRec[Defense Record: CONCEDED]
+        Defender -->|Refute| DefenseRec2[Defense Record: REFUTED]
+        DefenseRec --> BB
+        DefenseRec2 --> BB
     end
 
     subgraph S4["Layer 4: Judge (Arbiter Tribunal)"]
-        Rebuttal --> Judge[Impartial Judge Model]
-        Judge -->|Silent Bias: Unsure/Tie| DropFinding[Mark finding status = 'DROPPED']
+        BB -->|Read All Defended Findings| Judge[Impartial Judge Model]
+        Judge -->|Silent Bias: Unsure/Tie/Unproven| DropFinding[Mark finding status = 'DROPPED']
         Judge -->|Keep + 1-Sentence Fix| ConfirmedJudge[Mark finding status = 'CONFIRMED']
         DropFinding --> BB
         ConfirmedJudge --> BB
